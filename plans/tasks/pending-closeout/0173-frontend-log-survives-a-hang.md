@@ -222,3 +222,6 @@ any of them can be reopened:
     - Records drained just before a cap-trim may be written to
       `frontend.log` twice.
   - Open: Q2 on Windows; the ~200-plot cost measurement.
+
+- 2026-12-06 — owner (queue walk): **accepted**. Queue § 4 entry deleted.
+  The cases this file lists as unverified stay open here.

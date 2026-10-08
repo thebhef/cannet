@@ -121,3 +121,5 @@ filter-slot paragraph amended.
   watched fail against the pre-fix code with 2 seed calls instead of
   1). Full frontend suite green (247 files / 3492 tests), `pnpm build`
   green, comment-references grep clean.
+
+- 2026-12-06 — owner (queue walk): **accepted**. Queue § 4 entry deleted.
