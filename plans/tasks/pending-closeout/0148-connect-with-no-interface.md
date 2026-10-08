@@ -201,3 +201,6 @@ backlog entry trimmed, and the tests below.
   `types.ts`; the seven example projects and every "v8" mention in
   this file and its rustdoc reverted to match. The `NoInterface`
   kind itself is unchanged.
+
+- 2026-12-06 — owner (queue walk): "I haven't seen this one work." Not
+  accepted; the queue § 4 entry stays for a hands-on check.

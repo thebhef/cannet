@@ -79,3 +79,5 @@ scan reads file content.
 - 2026-11-11 — Landed as one commit on `logger-reads-only-what-it-shows`
   beneath `doc-closeout-2`. Host suite 1467 pass, clippy and fmt
   clean; frontend 3989 pass, build clean.
+
+- 2026-12-06 — owner (queue walk): **accepted**. Queue § 4 entry deleted.

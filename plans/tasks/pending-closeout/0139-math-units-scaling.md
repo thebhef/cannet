@@ -1298,6 +1298,9 @@ Frontend 3463 → 3465 across 246 files.
   position, which is also the answer to "can someone put constants in
   their composed units" — yes.
 
+- 2026-12-06 — owner (queue walk): **accepted** — "accepted but not very
+  validated". Queue § 4 entry deleted.
+
 ## Blockers / side effects
 
 - **`coulomb` and `newton-millimeter` still read `C` and `Nmm`**, and
