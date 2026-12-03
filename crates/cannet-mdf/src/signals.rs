@@ -20,7 +20,7 @@
 
 use crate::bus;
 use crate::decode;
-use crate::file::{Mdf4File, CN_TYPE_MASTER};
+use crate::file::{Mdf4File, CG_FLAG_PLAIN_BUS_EVENT, CN_TYPE_MASTER};
 
 /// One signal recorded directly in the file.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,9 +86,13 @@ pub struct SignalGroupCensus {
 }
 
 /// Whether this group is signals rather than frames: no frame structure
-/// to decode, and a master channel to put the samples on a timeline.
+/// to decode, not flagged as raw bus frames (a `LIN_Frame` group a logger
+/// declares is traffic, not signals), and a master channel to put the
+/// samples on a timeline.
 fn is_signal_group(group: &crate::file::Group) -> bool {
-    bus::frame_structure(group).is_none() && group.master().is_some()
+    bus::frame_structure(group).is_none()
+        && group.flags & CG_FLAG_PLAIN_BUS_EVENT == 0
+        && group.master().is_some()
 }
 
 /// The message a decoded group's signals came from, owned.

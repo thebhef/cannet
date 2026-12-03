@@ -132,6 +132,7 @@ fn census_agrees_with_the_decoded_frames() {
         "sorted_finalized_fd",
         "sorted_finalized_dz",
         "sorted_finalized_errorremote",
+        "sorted_finalized_split_groups",
         "unsorted_finalized_classic",
         "unsorted_unfinalized_classic",
         "sorted_finalized_mixed",
@@ -205,6 +206,10 @@ fn census_reports_the_files_other_content() {
     let scan = scan_mdf(fixture_path("sorted_finalized_classic")).unwrap();
     assert!(scan.signal_groups.is_empty());
     assert!(scan.decoded_message_groups.is_empty());
+
+    // Nor does one with an unused LIN group: that is bus traffic too.
+    let scan = scan_mdf(fixture_path("sorted_finalized_split_groups")).unwrap();
+    assert!(scan.signal_groups.is_empty());
 }
 
 /// A cancel pressed *before* the walk starts is honoured, and no record
