@@ -90,6 +90,14 @@ fn sorted_finalized_errorremote_matches_expected() {
     assert_fixture_decodes("sorted_finalized_errorremote");
 }
 
+/// A logger's layout: a group per bus and frame type, constant fields as
+/// virtual channels, the DLC stored with a length table, and error frames
+/// without an ID.
+#[test]
+fn sorted_finalized_split_groups_matches_expected() {
+    assert_fixture_decodes("sorted_finalized_split_groups");
+}
+
 #[test]
 fn sorted_finalized_mixed_matches_expected() {
     assert_fixture_decodes("sorted_finalized_mixed");
