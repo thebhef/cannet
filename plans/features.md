@@ -24,7 +24,7 @@ High-performance CAN traffic analyzer.
   - [ ] Typed-argument commands (go-to-row / -time, set-visible-range)
 - [x] Find-in-panel: one chord focuses the focused panel's find / filter box
 - [x] Undo/redo for view changes (layout + element edits: signals, plot areas, filters, renames, colors, columns; one user gesture is one step; never reaches bus-facing state)
-- [x] Theme switching: dark / light / lighthk
+- [x] Theme switching: dark / realdark / llama / light / lighthk
 
 ## Application Features
 

@@ -370,12 +370,12 @@ pub struct CaptureConfig {
     /// does not own the profile cannot choose it.
     pub app_data_dir: PathBuf,
     /// Theme to photograph in — one of the frontend's `ThemeName`
-    /// spellings (`dark`, `light`, `lighthk`). Seeded into
-    /// [`Self::app_data_dir`]'s settings before the app is launched,
-    /// because that is where the app reads it from; there is no flag for
-    /// it and there should not be one, since the shipping app's theme is
-    /// a user setting and the harness's job is to measure the shipping
-    /// app.
+    /// spellings (`dark`, `light`, `lighthk`, `realdark`, `llama`).
+    /// Seeded into [`Self::app_data_dir`]'s settings before the app is
+    /// launched, because that is where the app reads it from; there is
+    /// no flag for it and there should not be one, since the shipping
+    /// app's theme is a user setting and the harness's job is to measure
+    /// the shipping app.
     pub theme: String,
 }
 

@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cannet — theme gallery</title>
+<!-- The app's own stylesheets, linked live: this page has no copy of
+     any token or rule, so it tracks the app as the app changes. -->
+<link rel="stylesheet" href="../../apps/gui/node_modules/dockview/dist/styles/dockview.css">
+<link rel="stylesheet" href="../../apps/gui/node_modules/@xyflow/react/dist/style.css">
+<link rel="stylesheet" href="../../apps/gui/src/index.css">
+<script>
+  // theme.ts imports useSyncExternalStore; the bundle maps `react` onto
+  // this global (react-shim.cjs). Nothing here renders React.
+  window.React = { useSyncExternalStore() {} };
+</script>
+<script src="theme-bundle.js"></script>
+<script>
+  // Before paint: the requested theme goes on the root exactly as
+  // setActiveTheme() writes it ("dark" is the absence of the attribute's
+  // effect — the base :root block).
+  (function () {
+    const FALLBACK_THEMES = ["dark", "light", "lighthk", "realdark", "llama"];
+    const bundled = window.CANNET_THEMES ? Object.keys(window.CANNET_THEMES) : [];
+    const names = bundled.concat(FALLBACK_THEMES.filter((n) => !bundled.includes(n)));
+    const requested = new URLSearchParams(location.search).get("theme");
+    window.TG = { names, bundled, requested };
+    if (requested && requested !== "dark") document.documentElement.dataset.theme = requested;
+  })();
+</script>
+<style>
+  /* Page scaffolding only — layout, plus tokens via var(). Every
+     app-looking element below gets its look from index.css. */
+  body { overflow: auto; }
+  .tg-page { padding: 10px 14px 48px; display: flex; flex-direction: column; gap: 16px; }
+  .tg-title { display: flex; align-items: baseline; gap: 12px; font-size: 13px; color: var(--text-label); }
+  .tg-note { font-size: 11px; color: var(--warn-text); }
+  .tg-cap { margin: 0 0 4px; font: 11px ui-monospace, monospace; color: var(--text-faint); }
+  .tg-cap b { color: var(--text-label); font-weight: 600; }
+  .tg-frame { border: 1px dashed var(--border-subtle); }
+  .tg-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  .tg-row > * { min-width: 0; }
+  /* A transformed box is the containing block for position:fixed, so
+     the app's modal / palette / popover overlays stay inside it. */
+  .tg-stage { position: relative; transform: translateZ(0); overflow: hidden; }
+  .tg-dock { height: 330px; }
+  .tg-dock > .dv-shell, .tg-dock .dv-dockview, .tg-dock .dv-branch-node { height: 100%; }
+  .tg-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 14px; font: 11px ui-monospace, monospace; color: var(--text-muted); }
+  .tg-swatches span.tg-sw { display: inline-block; width: 26px; height: 12px; vertical-align: middle; margin-right: 6px; border: 1px solid var(--border-wash); }
+  /* index view */
+  .tg-index { display: grid; grid-template-columns: repeat(auto-fill, minmax(580px, 1fr)); gap: 16px; padding: 12px 14px; }
+  .tg-index figure { margin: 0; }
+  .tg-index figcaption { display: flex; gap: 10px; align-items: baseline; font: 12px ui-monospace, monospace; color: var(--text-label); margin-bottom: 4px; }
+  .tg-index figcaption a { color: var(--text-source); }
+  .tg-thumb { width: 576px; height: 620px; overflow: hidden; border: 1px solid var(--border-subtle); }
+  .tg-thumb iframe { width: 1280px; height: 1378px; border: 0; transform: scale(0.45); transform-origin: 0 0; }
+</style>
+</head>
+<body>
+
+<div id="tg-index" hidden>
+  <div class="tg-page" style="padding-bottom:0">
+    <div class="tg-title"><b>cannet theme gallery</b><span class="tg-cap">open a theme full-size: themes.html?theme=&lt;name&gt;</span></div>
+  </div>
+  <div class="tg-index" id="tg-index-grid"></div>
+</div>
+
+<div id="tg-gallery" class="tg-page" hidden>
+  <div class="tg-title"><b>theme: <span id="tg-theme-name"></span></b>
+    <span class="tg-cap">dockview: <span id="tg-dock-class"></span></span>
+    <a class="tg-cap" href="themes.html">all themes</a>
+    <span class="tg-note" id="tg-bundle-note" hidden></span>
+  </div>
+
+  <!-- ============ App header ============ -->
+  <section>
+    <p class="tg-cap"><b>Toolbar.tsx</b> + <b>StatusBar.tsx</b> (inside App.tsx &lt;header&gt;)</p>
+    <div class="tg-frame">
+      <header>
+        <div class="toolbar">
+          <button type="button" class="status-chip chip-button"><i data-icon="plus"></i><span class="status-chip-label">New</span></button>
+          <button type="button" class="status-chip chip-button"><i data-icon="folder"></i><span class="status-chip-label">Open</span></button>
+          <div class="chip-menu">
+            <span class="chip-seg save-split" role="group">
+              <button type="button" class="status-chip chip-button"><i data-icon="save"></i><span class="status-chip-label">Save</span></button>
+              <button type="button" class="status-chip chip-button" aria-haspopup="menu" aria-expanded="false"><span class="status-chip-label">▾</span></button>
+            </span>
+          </div>
+          <div class="chip-menu recent-projects">
+            <button type="button" class="status-chip chip-button" aria-haspopup="menu" aria-expanded="false"><i data-icon="clock"></i><span class="status-chip-label">Projects</span></button>
+          </div>
+          <span class="toolbar-separator"></span>
+          <button type="button" class="status-chip chip-button" aria-busy="true" disabled><i data-icon="import"></i><span class="status-chip-label">Import</span></button>
+          <button type="button" class="status-chip chip-button"><i data-icon="export"></i><span class="status-chip-label">Save Capture</span></button>
+          <span class="toolbar-separator"></span>
+          <button type="button" class="status-chip chip-button" disabled><i data-icon="clear"></i><span class="status-chip-label">Clear</span></button>
+          <span class="toolbar-separator"></span>
+          <div class="chip-menu">
+            <button type="button" class="status-chip chip-button" aria-haspopup="menu" aria-expanded="true"><i data-icon="plus"></i><span class="status-chip-label">Add</span></button>
+          </div>
+          <button type="button" class="status-chip chip-button chip-button--icon-only" title="Project"><i data-icon="tree"></i></button>
+          <button type="button" class="status-chip chip-button chip-button--icon-only" title="Project graph"><i data-icon="graph"></i></button>
+          <button type="button" class="status-chip chip-button chip-button--icon-only" title="Database"><i data-icon="db"></i></button>
+          <button type="button" class="status-chip chip-button chip-button--icon-only" aria-pressed="true" title="Events"><i data-icon="flag"></i></button>
+          <button type="button" class="status-chip chip-button" data-state="degraded"><span class="status-chip-dot"></span><i data-icon="bell"></i><span class="status-chip-label">System</span><span class="status-chip-badge">3</span></button>
+        </div>
+        <div class="status-bar">
+          <div class="status-bar-lead">
+            <button type="button" class="status-chip status-chip--connection" data-state="connected"><span class="status-chip-dot"></span><span class="status-chip-label">Connected</span><span class="status-chip-count">3 / 3</span></button>
+            <button type="button" class="bus-health-launcher" data-state="degraded"><i data-icon="bus"></i><span class="bus-health-launcher-count">1</span></button>
+            <span class="status-bar-separator"></span>
+          </div>
+          <div class="status">
+            <span class="changed-on-disk">Project changed on disk<button type="button">Reload</button><button type="button">Dismiss</button></span>
+            <span class="trace-load"><span class="trace-progress-bar"><i style="width:62%"></i></span><span class="trace-progress-readout">62 % · 1.4 M frames</span><button type="button" class="trace-load-cancel">Cancel</button></span>
+            <span class="export-chip"><span class="export-chip-label">Exporting 41 %</span><span class="trace-progress-bar"><i style="width:41%"></i></span><button type="button" class="export-chip-cancel">Cancel</button></span>
+            drive_cycle_03.blf
+          </div>
+          <span class="status-metric"><b>1 432 118</b><span>frames</span></span>
+          <span class="status-metric live"><b>38 %</b><span>bus load</span></span>
+          <span class="status-metric"><b>2 841</b><span>msg/s</span></span>
+          <span class="status-bar-spacer"></span>
+          <span class="status-bar-pinned"><button type="button" class="status-chip chip-button" data-state="failed"><span class="status-chip-dot"></span><span class="status-chip-label">RBS</span></button></span>
+          <div class="status-bar-overflow"><button type="button" class="status-bar-overflow-button">More <span class="status-chip-badge">2</span></button></div>
+        </div>
+      </header>
+    </div>
+  </section>
+
+  <!-- ============ Chips / badges / states ============ -->
+  <section>
+    <p class="tg-cap"><b>StatusChip.tsx / ChipButton.tsx / ChipSegment.tsx / IconButton.tsx / TwoStageRemoveButton.tsx / SettingsPanel.tsx chips / BusHealthPanel.tsx</b> — every state</p>
+    <div class="tg-frame" style="padding:8px">
+      <div class="tg-row" style="align-items:center">
+        <button type="button" class="status-chip" data-state="idle"><span class="status-chip-dot"></span><span class="status-chip-label">Idle</span></button>
+        <button type="button" class="status-chip" data-state="connecting"><span class="status-chip-dot"></span><span class="status-chip-label">Connecting</span></button>
+        <button type="button" class="status-chip" data-state="connected"><span class="status-chip-dot"></span><span class="status-chip-label">Connected</span><span class="status-chip-count">2 / 2</span></button>
+        <button type="button" class="status-chip" data-state="degraded"><span class="status-chip-dot"></span><span class="status-chip-label">Degraded</span><span class="status-chip-count">1 / 2</span></button>
+        <button type="button" class="status-chip" data-state="failed"><span class="status-chip-dot"></span><span class="status-chip-label">Failed</span><span class="status-chip-badge">12</span></button>
+        <button type="button" class="status-chip" data-state="idle" disabled><span class="status-chip-dot"></span><span class="status-chip-label">Disabled</span></button>
+        <span class="toolbar-separator"></span>
+        <button type="button" class="status-chip chip-button"><span class="status-chip-label">Plain</span></button>
+        <button type="button" class="status-chip chip-button force-hover"><span class="status-chip-label">Hover</span></button>
+        <button type="button" class="status-chip chip-button" aria-pressed="true"><span class="status-chip-label">Pressed</span></button>
+        <button type="button" class="status-chip chip-button force-focus-visible"><span class="status-chip-label">Focus-visible</span></button>
+        <button type="button" class="status-chip chip-button" aria-busy="true"><i data-icon="refresh"></i><span class="status-chip-label">Busy</span></button>
+        <span class="chip-seg" role="group">
+          <button type="button" class="status-chip chip-button" aria-pressed="true"><span class="status-chip-label">Trace</span></button>
+          <button type="button" class="status-chip chip-button" aria-pressed="false"><span class="status-chip-label">By ID</span></button>
+        </span>
+      </div>
+      <div class="tg-row" style="align-items:center; margin-top:8px">
+        <button type="button" class="icon-btn"><i data-icon="enter"></i></button>
+        <button type="button" class="icon-btn force-hover"><i data-icon="plus"></i></button>
+        <button type="button" class="icon-btn icon-btn-trash force-hover"><i data-icon="clear"></i></button>
+        <button type="button" class="icon-btn icon-btn-run running"><i data-icon="stop"></i></button>
+        <button type="button" class="icon-btn icon-btn-run armed"><i data-icon="stop"></i></button>
+        <button type="button" class="two-stage-remove"><i data-icon="clear"></i></button>
+        <button type="button" class="two-stage-remove two-stage-remove-armed"><i data-icon="clear"></i></button>
+        <span class="toolbar-separator"></span>
+        <span class="setting-chip">global</span>
+        <span class="setting-chip developer">developer</span>
+        <span class="setting-chip scope">project-overridable</span>
+        <span class="toolbar-separator"></span>
+        <span class="bus-health-state" data-tone="active"><span class="bus-health-dot"></span>error-active</span>
+        <span class="bus-health-state" data-tone="warning"><span class="bus-health-dot"></span>warning</span>
+        <span class="bus-health-state" data-tone="passive"><span class="bus-health-dot"></span>error-passive</span>
+        <span class="bus-health-state" data-tone="busoff"><span class="bus-health-dot"></span>bus-off</span>
+        <span class="bus-health-state" data-tone="off"><span class="bus-health-dot"></span>off</span>
+        <span class="bus-health-load"><span class="bus-health-meter"><i style="width:30%"></i></span></span>
+        <span class="bus-health-load"><span class="bus-health-meter" data-level="warn"><i style="width:70%"></i></span></span>
+        <span class="bus-health-load"><span class="bus-health-meter" data-level="bad"><i style="width:95%"></i></span></span>
+        <span class="toolbar-separator"></span>
+        <span class="trace-status trace-status-running">running</span>
+        <span class="trace-status trace-status-paused">paused</span>
+        <span class="trace-status trace-status-stopped">stopped</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Dock 1: trace + database ============ -->
+  <section>
+    <p class="tg-cap"><b>dockview</b> (App.tsx DockviewReact) · left group: <b>TracePanel.tsx / TraceControls.tsx / TraceView.tsx / gridviewColumns.tsx</b> · right group: <b>DatabasePanel.tsx</b></p>
+    <div class="dock-area tg-dock">
+      <div class="dv-shell" data-dock-theme>
+        <div class="dv-dockview">
+          <div class="dv-branch-node">
+            <div class="dv-split-view-container dv-horizontal dv-separator-border">
+              <div class="dv-view-container">
+                <div class="dv-view" style="left:0; width:64%">
+                  <div class="dv-groupview dv-active-group">
+                    <div class="dv-tabs-and-actions-container">
+                      <div class="dv-pre-actions-container"></div>
+                      <div class="dv-scrollable"><div class="dv-tabs-container dv-horizontal">
+                        <div class="dv-tab dv-active-tab"><div class="dv-default-tab"><div class="dv-default-tab-content">Trace</div><div class="dv-default-tab-action" data-dv-close></div></div></div>
+                        <div class="dv-tab dv-inactive-tab"><div class="dv-default-tab"><div class="dv-default-tab-content">Trace 2</div><div class="dv-default-tab-action" data-dv-close></div></div></div>
+                        <div class="dv-tab dv-inactive-tab"><div class="dv-default-tab"><div class="dv-default-tab-content">Events</div><div class="dv-default-tab-action" data-dv-close></div></div></div>
+                      </div></div>
+                      <div class="dv-left-actions-container"></div>
+                      <div class="dv-void-container"></div>
+                      <div class="dv-right-actions-container"></div>
+                    </div>
+                    <div class="dv-content-container">
+                      <div class="trace-panel">
+                        <div class="trace-panel-toolbar">
+                          <span class="trace-controls">
+                            <span class="chip-seg trace-controls-run" role="group">
+                              <button type="button" class="status-chip chip-button chip-button--icon-only"><i data-icon="pause"></i></button>
+                              <button type="button" class="status-chip chip-button chip-button--icon-only"><i data-icon="stop"></i></button>
+                              <button type="button" class="status-chip chip-button chip-button--icon-only"><i data-icon="clear"></i></button>
+                            </span>
+                            <button type="button" class="status-chip chip-button"><span class="status-chip-label">All Data</span></button>
+                            <span class="trace-status trace-status-running">running</span>
+                          </span>
+                          <span class="chip-seg" role="group">
+                            <button type="button" class="status-chip chip-button" aria-pressed="true"><span class="status-chip-label">Trace</span></button>
+                            <button type="button" class="status-chip chip-button" aria-pressed="false"><span class="status-chip-label">By ID</span></button>
+                          </span>
+                          <span class="chip-field trace-panel-search"><i data-icon="search"></i><input class="trace-panel-search-input" placeholder="filter…" value="BMS"><span class="trace-panel-match-count">214</span></span>
+                          <button type="button" class="status-chip chip-button" aria-pressed="true"><span class="status-chip-label">Auto-Scroll</span></button>
+                        </div>
+                        <div class="trace">
+                          <div class="trace-header" data-trace-grid>
+                            <span class="col-idx">index<span class="col-resize-handle"></span></span>
+                            <span class="col-time">time (s)<span class="col-resize-handle"></span></span>
+                            <span class="col-bus">bus<span class="col-resize-handle"></span></span>
+                            <span class="col-ecu">ecu<span class="col-resize-handle"></span></span>
+                            <span class="col-id">id<span class="col-resize-handle"></span></span>
+                            <span class="col-msg">message<span class="col-resize-handle"></span></span>
+                            <span class="col-len">len<span class="col-resize-handle"></span></span>
+                            <span class="col-data">data<span class="col-resize-handle"></span></span>
+                            <span class="col-dir">dir<span class="col-resize-handle"></span></span>
+                          </div>
+                          <div class="trace-rows" role="tree" tabindex="0">
+                            <div class="trace-scroll-content" style="position:relative">
+                              <div class="trace-row" data-trace-grid style="height:22px"><span class="col-idx">10412</span><span class="col-time">12.004118</span><span class="col-bus">Powertrain</span><span class="col-ecu">BMS</span><span class="col-id">0x1A0</span><span class="col-msg">BMS_PackStatus</span><span class="col-len">8</span><span class="col-data">0C 7A 01 F4 00 00 3C 11</span><span class="col-dir">Rx</span></div>
+                              <div class="trace-row selected" data-trace-grid style="height:22px"><span class="col-idx">10413</span><span class="col-time">12.004532</span><span class="col-bus">Powertrain</span><span class="col-ecu">VCU</span><span class="col-id">0x0C4</span><span class="col-msg">VCU_TorqueRequest</span><span class="col-len">8</span><span class="col-data">00 64 00 00 12 7F 00 01</span><span class="col-dir">Rx</span></div>
+                              <div class="trace-row selected" data-trace-grid style="height:22px"><span class="col-idx">10414</span><span class="col-time">12.005010</span><span class="col-bus">Body</span><span class="col-ecu">GW</span><span class="col-id">0x3E8</span><span class="col-msg">GW_Heartbeat</span><span class="col-len">2</span><span class="col-data">A5 01</span><span class="col-dir">Tx</span></div>
+                              <div class="trace-row expanded" data-trace-grid style="height:22px"><span class="col-idx">10415</span><span class="col-time">12.005700</span><span class="col-bus">Powertrain</span><span class="col-ecu">BMS</span><span class="col-id">0x1A1</span><span class="col-msg">BMS_CellVoltages</span><span class="col-len">8</span><span class="col-data">0F A2 0F A0 0F 9E 0F A3</span><span class="col-dir">Rx</span></div>
+                              <div class="signal trace-content-row" style="height:18px"><span class="signal-name">Cell01_Voltage</span><span class="signal-value">4.002 V</span></div>
+                              <div class="signal trace-content-row selected" style="height:18px"><span class="signal-name">Cell02_Voltage</span><span class="signal-value">4.000 V</span></div>
+                              <div class="trace-row trace-row-error-frame" data-trace-grid style="height:22px"><span class="col-idx">10416</span><span class="col-time">12.006001</span><span class="col-bus">Body</span><span class="col-ecu"></span><span class="col-id"></span><span class="col-msg">error frame</span><span class="col-len"></span><span class="col-data"></span><span class="col-dir">Rx</span></div>
+                              <div class="trace-row trace-row-violation" data-trace-grid style="height:22px"><span class="col-idx">10417</span><span class="col-time">12.006200</span><span class="col-bus">Powertrain</span><span class="col-ecu">BMS</span><span class="col-id">0x1A0</span><span class="col-msg">BMS_PackStatus</span><span class="col-len">8</span><span class="col-data">0C 7A 01 F4 00 00 3C 00</span><span class="col-dir">Rx</span></div>
+                              <div class="trace-row trace-row-subject" data-trace-grid style="height:22px"><span class="col-idx">10418</span><span class="col-time">12.006611</span><span class="col-bus">Powertrain</span><span class="col-ecu">VCU</span><span class="col-id">0x0C4</span><span class="col-msg">VCU_TorqueRequest</span><span class="col-len">8</span><span class="col-data">00 66 00 00 12 7F 00 01</span><span class="col-dir">Rx</span></div>
+                              <div class="trace-row trace-event-row trace-event-note trace-event-editable trace-event-focused" style="height:22px">
+                                <button type="button" class="trace-event-disclose">▸</button>
+                                <span class="trace-event-time">12.0070</span>
+                                <button type="button" class="trace-event-goto"><i data-icon="goto"></i></button>
+                                <span class="color-chip-wrap color-chip-wrap-bar"><button type="button" class="color-chip color-chip-bar trace-event-swatch" data-theme-color="eventMarker"></button></span>
+                                <span class="trace-event-label trace-event-label-editable">wake-up request</span>
+                                <span class="event-subject-chips">
+                                  <span class="event-subject-chip event-subject-chip--message"><span class="event-subject-chip-label">VCU_TorqueRequest</span></span>
+                                  <span class="event-subject-chip event-subject-chip--event"><span class="event-subject-chip-label">→ contactor close</span></span>
+                                  <span class="event-subject-chip event-subject-chip--unresolved"><span class="event-subject-chip-label">0x7FF</span></span>
+                                </span>
+                                <button type="button" class="trace-event-edit"><i data-icon="edit"></i></button>
+                                <button type="button" class="trace-event-remove"><i data-icon="x"></i></button>
+                              </div>
+                              <div class="trace-row trace-event-row trace-event-truncation" style="height:22px">
+                                <span class="trace-event-disclose trace-event-disclose-empty"></span>
+                                <span class="trace-event-time">12.0100</span>
+                                <span class="color-chip color-chip-bar trace-event-swatch" data-theme-color="eventTruncation"></span>
+                                <span class="trace-event-label">history truncated before this point</span>
+                              </div>
+                              <div class="trace-row trace-event-row trace-event-busError" style="height:22px">
+                                <span class="trace-event-disclose trace-event-disclose-empty"></span>
+                                <span class="trace-event-time">12.0130</span>
+                                <span class="color-chip color-chip-bar trace-event-swatch" data-theme-color="eventBusError"></span>
+                                <span class="trace-event-label">bus error ×14 on Body</span>
+                              </div>
+                              <div class="trace-row trace-event-row trace-event-droppedFrames" style="height:22px">
+                                <span class="trace-event-disclose trace-event-disclose-empty"></span>
+                                <span class="trace-event-time">12.0160</span>
+                                <span class="color-chip color-chip-bar trace-event-swatch" data-theme-color="eventDroppedFrames"></span>
+                                <span class="trace-event-label">server dropped 312 frames</span>
+                              </div>
+                              <div class="trace-row loading" data-trace-grid style="height:22px"><span class="col-idx">10421</span><span class="col-time"></span><span class="col-bus"></span><span class="col-ecu"></span><span class="col-id"></span><span class="col-msg"></span><span class="col-len"></span><span class="col-data"></span><span class="col-dir"></span></div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="dv-view" style="left:64%; width:36%">
+                  <div class="dv-groupview dv-inactive-group">
+                    <div class="dv-tabs-and-actions-container">
+                      <div class="dv-pre-actions-container"></div>
+                      <div class="dv-scrollable"><div class="dv-tabs-container dv-horizontal">
+                        <div class="dv-tab dv-active-tab"><div class="dv-default-tab"><div class="dv-default-tab-content">Database</div><div class="dv-default-tab-action" data-dv-close></div></div></div>
+                        <div class="dv-tab dv-inactive-tab"><div class="dv-default-tab"><div class="dv-default-tab-content">Project</div><div class="dv-default-tab-action" data-dv-close></div></div></div>
+                      </div></div>
+                      <div class="dv-left-actions-container"></div>
+                      <div class="dv-void-container"></div>
+                      <div class="dv-right-actions-container"></div>
+                    </div>
+                    <div class="dv-content-container">
+                      <div class="dbc-panel">
+                        <div class="dbc-panel-toolbar">
+                          <span class="chip-field dbc-panel-search"><i data-icon="search"></i><input class="dbc-panel-search-input" placeholder="search messages, signals, comments, attributes…"></span>
+                          <button type="button" class="status-chip chip-button" aria-pressed="false"><span class="status-chip-label">Details</span></button>
+                          <button type="button" class="status-chip chip-button" aria-pressed="true"><span class="status-chip-label">Values</span></button>
+                        </div>
+                        <div class="dbc-panel-tree" role="tree" tabindex="0">
+                          <div class="dbc-row dbc-row-bus" style="padding-left:0px"><button type="button" class="disclosure-toggle disclosure-toggle-compact dbc-row-chevron"><span class="disclosure-toggle-glyph">▾</span></button><span class="dbc-row-label">Powertrain</span></div>
+                          <div class="dbc-row dbc-row-dbc" style="padding-left:14px"><button type="button" class="disclosure-toggle disclosure-toggle-compact dbc-row-chevron"><span class="disclosure-toggle-glyph">▾</span></button><span class="dbc-row-label">ev_powertrain.dbc</span><span class="dbc-row-meta dbc-row-scope">scoped to Powertrain</span><span class="dbc-row-meta dbc-row-collision">2 id collisions</span></div>
+                          <div class="dbc-row dbc-row-ecu" style="padding-left:28px"><button type="button" class="disclosure-toggle disclosure-toggle-compact dbc-row-chevron"><span class="disclosure-toggle-glyph">▾</span></button><span class="dbc-row-label">BMS</span></div>
+                          <div class="dbc-row dbc-row-message dbc-row-active" data-active="true" style="padding-left:42px"><button type="button" class="disclosure-toggle disclosure-toggle-compact dbc-row-chevron"><span class="disclosure-toggle-glyph">▾</span></button><span class="dbc-row-label">BMS_PackStatus</span><span class="dbc-row-meta">0x1A0</span><span class="dbc-row-comment">pack-level status, 10 ms</span></div>
+                          <div class="dbc-row dbc-row-signal dbc-row-selected" style="padding-left:56px"><span class="dbc-row-chevron"></span><span class="dbc-row-label">PackVoltage</span><span class="dbc-row-meta">[V]</span><span class="dbc-row-value"><span class="signal-value-cell"><span class="signal-value-number">398.4</span><span class="signal-value-unit">V</span></span></span></div>
+                          <div class="dbc-row dbc-row-signal" style="padding-left:56px"><span class="dbc-row-chevron"></span><span class="dbc-row-label">PackState</span><span class="dbc-row-value"><span class="signal-value-cell"><span class="signal-value-number">3</span><span class="signal-value-label">"Drive"</span></span></span></div>
+                          <div class="dbc-row dbc-row-mux" style="padding-left:56px"><button type="button" class="disclosure-toggle disclosure-toggle-compact dbc-row-chevron"><span class="disclosure-toggle-glyph">▸</span></button><span class="dbc-row-label">Mux = 2</span><span class="dbc-row-meta">4 signals</span></div>
+                          <div class="dbc-row dbc-row-computed" style="padding-left:0px"><button type="button" class="disclosure-toggle disclosure-toggle-compact dbc-row-chevron"><span class="disclosure-toggle-glyph">▾</span></button><span class="dbc-row-label">Computed</span><span class="dbc-row-meta">2 signals</span></div>
+                          <div class="dbc-row dbc-row-mathsignal" style="padding-left:14px"><span class="dbc-row-chevron"></span><span class="dbc-row-label">PackPower</span><button type="button" class="dbc-row-delete"><i data-icon="clear"></i></button><span class="dbc-row-meta">[kW]</span></div>
+                          <div class="dbc-row dbc-row-mathsignal" style="padding-left:14px"><span class="dbc-row-chevron"></span><span class="dbc-row-label"><span class="dbc-row-unnamed">(unnamed)</span></span><span class="dbc-row-meta dbc-row-invalid">no operand</span></div>
+                          <div class="dbc-row dbc-row-file" style="padding-left:0px"><button type="button" class="disclosure-toggle disclosure-toggle-compact dbc-row-chevron"><span class="disclosure-toggle-glyph">▾</span></button><span class="dbc-row-label">bench_run.mf4</span></div>
+                          <div class="dbc-row dbc-row-filesignal" style="padding-left:14px"><span class="dbc-row-chevron"></span><span class="dbc-row-label">Ambient_T</span><span class="dbc-row-meta">[°C]</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Dock 2: plot + project ============ -->
+  <section>
+    <p class="tg-cap"><b>dockview</b> · left: <b>PlotPanel.tsx / PlotToolbar.tsx / PlotArea.tsx / PlotMeasurements.tsx</b> (canvas drawn from <b>theme.ts</b>) · right: <b>ProjectPanel.tsx / Combobox.tsx</b></p>
+    <div class="dock-area tg-dock" style="height:380px">
+      <div class="dv-shell" data-dock-theme>
+        <div class="dv-dockview">
+          <div class="dv-branch-node">
+            <div class="dv-split-view-container dv-horizontal dv-separator-border">
+              <div class="dv-view-container">
+                <div class="dv-view" style="left:0; width:68%">
+                  <div class="dv-groupview dv-active-group">
+                    <div class="dv-tabs-and-actions-container">
+                      <div class="dv-pre-actions-container"></div>
+                      <div class="dv-scrollable"><div class="dv-tabs-container dv-horizontal">
+                        <div class="dv-tab dv-active-tab"><div class="dv-default-tab"><div class="dv-default-tab-content">Plot</div><div class="dv-default-tab-action" data-dv-close></div></div></div>
+                      </div></div>
+                      <div class="dv-left-actions-container"></div>
+                      <div class="dv-void-container"></div>
+                      <div class="dv-right-actions-container"></div>
+                    </div>
+                    <div class="dv-content-container">
+                      <div class="plot-panel">
+                        <div class="plot-panel-toolbar">
+                          <span class="plot-toolbar-slot"><button type="button" class="status-chip chip-button" aria-pressed="true"><span class="status-chip-label">Follow</span></button></span>
+                          <span class="plot-toolbar-slot"><span class="plot-toolbar-sep"></span><button type="button" class="status-chip chip-button chip-button--icon-only"><i data-icon="fit-x"></i></button><button type="button" class="status-chip chip-button chip-button--icon-only"><i data-icon="fit-y"></i></button></span>
+                          <span class="plot-toolbar-slot"><span class="plot-toolbar-sep"></span><span class="plot-solo chip-field"><i data-icon="search"></i><input class="plot-solo-input" placeholder="solo…" value="Cell0["><span class="plot-solo-error">bad regex</span></span></span>
+                          <span class="plot-toolbar-slot"><span class="plot-toolbar-sep"></span><button type="button" class="status-chip chip-button chip-button--icon-only"><i data-icon="cursor-x"></i></button><button type="button" class="status-chip chip-button chip-button--icon-only"><i data-icon="cursor-y"></i></button><button type="button" class="status-chip chip-button chip-button--icon-only"><i data-icon="cursors-clear"></i></button></span>
+                          <span class="plot-toolbar-slot" data-toolbar-fit="perf"><span class="status-chip chip-button plot-perf"><span class="status-chip-label">60 fps · 4.1 ms</span></span></span>
+                        </div>
+                        <div class="plot-panel-areas">
+                          <div class="plot-area focused">
+                            <div class="plot-area-canvas" id="tg-plot-host"><canvas id="tg-plot"></canvas></div>
+                            <div class="plot-area-resizer"></div>
+                            <div class="plot-area-signals" style="flex-basis:250px">
+                              <div class="plot-area-signals-head">
+                                <button type="button" class="disclosure-toggle plot-axis-collapse"><span class="disclosure-toggle-glyph">▾</span></button>
+                                <span class="plot-area-grip">⠿</span>
+                                <span class="plot-area-label">Area 1</span>
+                                <span class="plot-area-label-sep">·</span>
+                                <span class="plot-area-axis-label">V</span>
+                                <span class="plot-solo-chip">3 of 6 match</span>
+                                <button class="plot-area-fit-y">fit y</button>
+                              </div>
+                              <div class="plot-area-ycursors"><span class="gold">H1 401.2</span><span class="pink">H2 396.8</span></div>
+                              <div id="tg-plot-rows"></div>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="plot-meas-strip">
+                          <div class="plot-meas-cell"><div class="plot-meas-k">cursor A</div><div class="plot-meas-v gold">3.200 s</div></div>
+                          <div class="plot-meas-cell"><div class="plot-meas-k">cursor B</div><div class="plot-meas-v pink">7.450 s</div></div>
+                          <div class="plot-meas-cell"><div class="plot-meas-k">Δt</div><div class="plot-meas-v">4.250 s</div></div>
+                          <div class="plot-meas-cell"><div class="plot-meas-k"><span class="color-chip color-chip-dot" data-wheel="signal:0"></span>PackVoltage</div><div class="plot-meas-v">Δ −1.6 V</div></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="dv-view" style="left:68%; width:32%">
+                  <div class="dv-groupview dv-inactive-group">
+                    <div class="dv-tabs-and-actions-container">
+                      <div class="dv-pre-actions-container"></div>
+                      <div class="dv-scrollable"><div class="dv-tabs-container dv-horizontal">
+                        <div class="dv-tab dv-active-tab"><div class="dv-default-tab"><div class="dv-default-tab-content">Project</div><div class="dv-default-tab-action" data-dv-close></div></div></div>
+                      </div></div>
+                      <div class="dv-left-actions-container"></div>
+                      <div class="dv-void-container"></div>
+                      <div class="dv-right-actions-container"></div>
+                    </div>
+                    <div class="dv-content-container" style="overflow:auto">
+                      <div class="project-panel">
+                        <section class="project-section">
+                          <h3><button type="button" class="disclosure-toggle project-section-toggle" aria-expanded="true"><span class="disclosure-toggle-glyph">▾</span>Project</button></h3>
+                          <div class="project-path"><span class="project-dirty">●</span>ev-zonal.cannet_prj</div>
+                          <div class="project-buttons"><button type="button">New</button><button type="button">Open…</button><button type="button">Save</button><button type="button" disabled>Save As…</button></div>
+                        </section>
+                        <section class="project-section">
+                          <h3><button type="button" class="disclosure-toggle project-section-toggle" aria-expanded="true"><span class="disclosure-toggle-glyph">▾</span>Elements</button></h3>
+                          <section class="project-group">
+                            <h4><button type="button" class="disclosure-toggle project-section-toggle" aria-expanded="true"><span class="disclosure-toggle-glyph">▾</span>Loggers</button></h4>
+                            <div class="project-element"><input type="text" class="project-bus-name-input" value="Main logger"><button type="button" class="icon-btn icon-btn-run running"><i data-icon="stop"></i></button><button type="button" class="icon-btn"><i data-icon="enter"></i></button><button type="button" class="icon-btn"><i data-icon="plus"></i></button><button type="button" class="icon-btn icon-btn-trash"><i data-icon="clear"></i></button></div>
+                            <div class="project-element"><input type="text" class="project-bus-name-input" value="Armed logger"><button type="button" class="icon-btn icon-btn-run armed"><i data-icon="stop"></i></button><button type="button" class="icon-btn"><i data-icon="enter"></i></button><button type="button" class="icon-btn"><i data-icon="plus"></i></button><button type="button" class="icon-btn icon-btn-trash"><i data-icon="clear"></i></button></div>
+                          </section>
+                        </section>
+                        <section class="project-section">
+                          <h3><button type="button" class="disclosure-toggle project-section-toggle" aria-expanded="true"><span class="disclosure-toggle-glyph">▾</span>Logical buses</button></h3>
+                          <div class="project-bus-row">
+                            <div class="project-bus"><span class="color-chip-wrap color-chip-wrap-bar"><button type="button" class="color-chip color-chip-bar" data-wheel="bus:0"></button></span><input type="text" class="project-bus-name-input" value="Powertrain"><span class="project-bus-state connected">connected</span><button type="button" class="two-stage-remove"><i data-icon="clear"></i></button></div>
+                            <div class="project-bus-applied">live: 500 kbit/s · 2 Mbit/s data</div>
+                            <div class="project-bus-iface"><button type="button" class="combobox-trigger project-bus-iface-combo" role="combobox"><span class="combobox-trigger-label">PCAN_USBBUS1 @ bench-pc</span></button></div>
+                          </div>
+                          <div class="project-bus-row">
+                            <div class="project-bus"><span class="color-chip-wrap color-chip-wrap-bar"><button type="button" class="color-chip color-chip-bar" data-wheel="bus:1"></button></span><input type="text" class="project-bus-name-input" value="Body"><span class="project-bus-state errored">bus-off</span><span class="project-bus-pending-hw">pending</span><button type="button" class="two-stage-remove two-stage-remove-armed"><i data-icon="clear"></i></button></div>
+                          </div>
+                          <div class="project-bus-row">
+                            <div class="project-bus"><span class="color-chip-wrap color-chip-wrap-bar"><button type="button" class="color-chip color-chip-bar" data-wheel="bus:2"></button></span><input type="text" class="project-bus-name-input" value="Chassis"><span class="project-bus-state">not connected</span><button type="button" class="two-stage-remove"><i data-icon="clear"></i></button></div>
+                          </div>
+                        </section>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Canvas swatches ============ -->
+  <section>
+    <p class="tg-cap"><b>theme.ts</b> — signalWheel (16) and busWheel (8) on <code>background</code>; then every ThemeColors entry</p>
+    <canvas id="tg-wheels" style="width:100%; height:92px; display:block"></canvas>
+    <div class="tg-swatches" id="tg-colors" style="margin-top:6px"></div>
+  </section>
+
+  <!-- ============ Settings + fields ============ -->
+  <div class="tg-row">
+    <section style="flex: 1 1 560px">
+      <p class="tg-cap"><b>SettingsPanel.tsx / settingControls.tsx</b> (search field forced :focus)</p>
+      <div class="tg-stage tg-frame" style="height:330px">
+        <div class="settings-view">
+          <div class="settings-header"><input type="search" class="settings-search force-focus" placeholder="Search settings" value="theme"></div>
+          <div class="settings-body">
+            <div class="settings-tree" role="tree">
+              <button type="button" class="settings-tree-row"><span class="settings-tree-label">All settings</span><span class="settings-tree-count">48</span></button>
+              <button type="button" class="settings-tree-row selected"><span class="settings-tree-label">Appearance</span><span class="settings-tree-count">6</span></button>
+              <button type="button" class="settings-tree-row force-hover"><span class="settings-tree-label">Trace</span><span class="settings-tree-count">11</span></button>
+              <button type="button" class="settings-tree-row developer"><span class="settings-tree-label">Developer</span><span class="settings-tree-count">7</span></button>
+            </div>
+            <div class="settings-list">
+              <h3 class="settings-group-head">Appearance</h3>
+              <div class="setting modified">
+                <div class="setting-top"><span class="setting-label">Theme</span><code class="setting-key">theme</code><span class="setting-chips"><span class="setting-chip">enum</span></span></div>
+                <p class="setting-desc">The color theme for the whole window, canvas included.</p>
+                <div class="setting-ctl"><select><option>light</option></select></div>
+                <div class="setting-meta"><span class="setting-from">Modified — the default is dark</span><button type="button" class="setting-reset">Reset to default</button></div>
+              </div>
+              <div class="setting overridden">
+                <div class="setting-top"><span class="setting-label">Plot points</span><code class="setting-key">plot_points</code><span class="setting-chips"><span class="setting-chip scope">project-overridable</span></span></div>
+                <div class="setting-ctl"><input type="number" value="32"><span class="setting-unit">samples</span></div>
+                <div class="setting-meta"><span class="setting-from">Set by this project — the value lives in its <code>.cannet/settings.json</code></span></div>
+              </div>
+              <div class="setting force-hover">
+                <div class="setting-top"><span class="setting-label">Frame-time overlay</span><code class="setting-key">perf_overlay</code><span class="setting-chips"><span class="setting-chip">gui</span><span class="setting-chip developer">developer</span></span></div>
+                <div class="setting-ctl"><label class="setting-checkbox"><input type="checkbox" checked> show</label><input type="text" value="ISO %Y-%m-%d"></div>
+                <p class="setting-custom setting-missing-renderer">no renderer for kind "matrix"</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section style="flex: 1 1 380px">
+      <p class="tg-cap"><b>fields</b> — TransmitSignalsTable.tsx <code>.tx-signal-input</code> (rest / forced :focus), ProjectPanel.tsx, TracePanel.tsx chip-field, TraceView.tsx rename input, Combobox.tsx</p>
+      <div class="tg-frame" style="padding:10px; display:flex; flex-direction:column; gap:8px">
+        <div class="tg-row" style="align-items:center"><input class="tx-col-value tx-signal-input" value="12.5" style="width:120px"><input class="tx-col-value tx-signal-input force-focus" value="0x7F" style="width:120px"></div>
+        <div class="tg-row" style="align-items:center"><div class="project-panel" style="height:auto"><input type="text" class="project-bus-name-input" value="Powertrain"></div><span class="chip-field"><i data-icon="search"></i><input placeholder="filter…"></span></div>
+        <div class="trace" style="flex:none"><div class="trace-row trace-event-row" style="height:22px"><span class="trace-event-time">3.2000</span><input class="trace-event-label-input" value="renaming this event"></div></div>
+        <div class="tg-stage" style="height:150px">
+          <button type="button" class="combobox-trigger" role="combobox" aria-expanded="true"><span class="combobox-trigger-label">individual</span></button>
+          <div class="combobox-pop" style="left:0; top:28px; min-width:220px">
+            <input type="text" class="combobox-input" placeholder="type to filter…">
+            <ul class="combobox-list" role="listbox">
+              <li class="combobox-group" style="padding-left:0.5rem">y-axis mode</li>
+              <li class="combobox-option" style="padding-left:1.2rem">unified</li>
+              <li class="combobox-option active" style="padding-left:1.2rem">per-unit</li>
+              <li class="combobox-option disabled" style="padding-left:1.2rem">individual</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ Overlays ============ -->
+  <div class="tg-row">
+    <section style="flex: 1 1 560px">
+      <p class="tg-cap"><b>PaletteModal.tsx</b> (command palette)</p>
+      <div class="tg-stage tg-frame" style="height:300px">
+        <div class="modal-backdrop palette-backdrop" role="presentation">
+          <div class="modal palette" role="dialog">
+            <input type="text" class="palette-input" value="add pl">
+            <ul class="palette-list" role="listbox">
+              <li class="palette-item selected"><span class="palette-item-label">Add Plot Panel</span><span class="palette-item-hint">Ctrl+Shift+P</span></li>
+              <li class="palette-item"><span class="palette-item-label">Add Plot Area</span></li>
+              <li class="palette-item"><span class="palette-item-label">Show Project Graph</span><span class="palette-item-hint">Ctrl+G</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section style="flex: 1 1 380px">
+      <p class="tg-cap"><b>ClearColorsConfirmModal.tsx</b></p>
+      <div class="tg-stage tg-frame" style="height:300px">
+        <div class="modal-backdrop" role="presentation">
+          <div class="modal" role="dialog">
+            <p class="modal-message">Discard every bus color and signal color you have picked? They go back to the current theme's defaults. Color-map rules are not touched, and this cannot be undone.</p>
+            <div class="modal-buttons"><button type="button">Clear colors</button><button type="button" class="force-hover">Cancel</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ Project graph ============ -->
+  <section>
+    <p class="tg-cap"><b>ProjectGraphPanel.tsx</b> (xyflow node classes; bus fill = color-mix(bus, 22 %, graphBusNodeBase))</p>
+    <div class="graph-panel tg-frame" style="height:260px">
+      <div class="graph-panel-toolbar">
+        <button type="button" class="status-chip chip-button"><i data-icon="plus"></i><span class="status-chip-label">Filter</span></button>
+        <button type="button" class="status-chip chip-button"><span class="status-chip-label">Reset Layout</span></button>
+      </div>
+      <div class="graph-panel-canvas">
+        <div class="react-flow" style="width:100%; height:100%; position:relative; overflow:hidden">
+          <svg class="react-flow__background" style="position:absolute; inset:0; width:100%; height:100%"><pattern id="tg-dots" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse"><circle class="react-flow__background-pattern dots" cx="1" cy="1" r="1"></circle></pattern><rect width="100%" height="100%" fill="url(#tg-dots)"></rect></svg>
+          <div class="react-flow__viewport" style="position:absolute; inset:0; transform: translate(0,0) scale(1)">
+            <svg class="react-flow__edges" style="position:absolute; left:0; top:0; width:1200px; height:220px; overflow:visible">
+              <g class="react-flow__edge"><path class="react-flow__edge-path" d="M 250 52 L 300 52" data-edge="bus:0"></path></g>
+              <g class="react-flow__edge"><path class="react-flow__edge-path" d="M 620 52 C 660 52, 660 40, 700 40" data-edge="bus:0"></path></g>
+              <g class="react-flow__edge"><path class="react-flow__edge-path" d="M 620 140 C 660 140, 660 150, 700 150" data-edge="bus:1"></path></g>
+              <g class="react-flow__edge"><path class="react-flow__edge-path" d="M 920 40 L 960 40" data-edge="neutral"></path></g>
+            </svg>
+            <div class="react-flow__nodes" style="position:absolute; inset:0">
+              <div class="react-flow__node react-flow__node-gateway" style="transform:translate(20px,20px)"><div class="graph-node graph-node-gateway" style="width:220px"><div class="react-flow__handle react-flow__handle-right source"></div><svg class="graph-node-glyph" width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="7" y1="6" x2="7" y2="18" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="6" x2="11" y2="18" stroke="currentColor" stroke-width="1.5"/><line x1="15" y1="6" x2="15" y2="18" stroke="currentColor" stroke-width="1.5"/></svg><div class="graph-node-label"><span class="graph-node-kind">Interface</span><span class="graph-node-title">PCAN_USBBUS1</span><span class="graph-node-sub">@ bench-pc</span></div></div></div>
+              <div class="react-flow__node react-flow__node-bus" style="transform:translate(300px,20px)"><div class="graph-node graph-node-bus" style="width:320px" data-busnode="0"><div class="react-flow__handle react-flow__handle-left target"></div><div class="react-flow__handle react-flow__handle-right source"></div><div class="graph-bus-bar" data-busbar="0"></div><div class="graph-node-label"><span class="graph-node-kind">Bus</span><span class="graph-node-title">Powertrain</span><span class="graph-node-sub">id: b1</span></div></div></div>
+              <div class="react-flow__node react-flow__node-bus" style="transform:translate(300px,108px)"><div class="graph-node graph-node-bus" style="width:320px" data-busnode="1"><div class="react-flow__handle react-flow__handle-right source"></div><div class="graph-bus-bar" data-busbar="1"></div><div class="graph-node-label"><span class="graph-node-kind">Bus</span><span class="graph-node-title">Body</span><span class="graph-node-sub">id: b2</span></div></div></div>
+              <div class="react-flow__node react-flow__node-filter" style="transform:translate(700px,10px)"><div class="graph-node graph-node-filter" style="width:220px"><div class="react-flow__handle react-flow__handle-left target"></div><div class="graph-node-label"><span class="graph-node-kind">Filter</span><span class="graph-node-title">BMS only</span></div><button type="button" class="disclosure-toggle graph-node-expand nodrag"><span class="disclosure-toggle-glyph">▸</span></button></div></div>
+              <div class="react-flow__node react-flow__node-trace" style="transform:translate(700px,120px)"><div class="graph-node graph-node-trace" style="width:220px"><div class="react-flow__handle react-flow__handle-left target"></div><div class="graph-node-label"><span class="graph-node-kind">Trace (sink)</span><span class="graph-node-title">Trace</span></div><button type="button" class="graph-node-insert-filter nodrag">+ filter</button></div></div>
+              <div class="react-flow__node react-flow__node-plot" style="transform:translate(960px,10px)"><div class="graph-node graph-node-plot" style="width:200px"><div class="react-flow__handle react-flow__handle-left target"></div><div class="graph-node-label"><span class="graph-node-kind">Plot (sink)</span><span class="graph-node-title">Plot</span></div></div></div>
+              <div class="react-flow__node react-flow__node-signals" style="transform:translate(960px,90px)"><div class="graph-node graph-node-signals" style="width:200px"><div class="graph-node-label"><span class="graph-node-kind">Signals (sink)</span><span class="graph-node-title">View signals</span></div></div></div>
+              <div class="react-flow__node react-flow__node-transmit" style="transform:translate(960px,160px)"><div class="graph-node graph-node-transmit" style="width:200px"><div class="graph-node-label"><span class="graph-node-kind">Transmit (source)</span><span class="graph-node-title">Transmit</span></div></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  const TG = window.TG;
+  const THEMES = window.CANNET_THEMES || null;
+  const ICONS = window.CANNET_ICONS || null;
+  // Which dockview theme each app theme selects: read from the theme's
+  // own `dockview` field (theme.ts) when the bundle has it; this map is
+  // only the fallback for a bundle that predates the field.
+  const DOCK_THEME_CLASS = {
+    dark: "dockview-theme-abyss",
+    light: "dockview-theme-light",
+    lighthk: "dockview-theme-light",
+    realdark: "dockview-theme-dark",
+    llama: "dockview-theme-abyss",
+  };
+
+  // ---------------- index view ----------------
+  if (!TG.requested) {
+    document.getElementById("tg-index").hidden = false;
+    const grid = document.getElementById("tg-index-grid");
+    for (const name of TG.names) {
+      const fig = document.createElement("figure");
+      const href = "themes.html?theme=" + encodeURIComponent(name);
+      fig.innerHTML =
+        '<figcaption><b></b><a target="_blank">open full-size</a></figcaption>' +
+        '<div class="tg-thumb"><iframe loading="lazy"></iframe></div>';
+      fig.querySelector("b").textContent = name + (TG.bundled.includes(name) ? "" : " (not in theme-bundle.js)");
+      fig.querySelector("a").href = href;
+      fig.querySelector("iframe").src = href;
+      fig.querySelector("iframe").title = name;
+      grid.appendChild(fig);
+    }
+    return;
+  }
+
+  // ---------------- gallery view ----------------
+  const name = TG.requested;
+  document.getElementById("tg-gallery").hidden = false;
+  document.getElementById("tg-theme-name").textContent = name;
+  let canvasTheme = THEMES && THEMES[name];
+  const note = document.getElementById("tg-bundle-note");
+  if (!THEMES) {
+    note.hidden = false;
+    note.textContent = "theme-bundle.js did not load — canvas colors unavailable (rebuild it; see README)";
+  } else if (!canvasTheme) {
+    canvasTheme = THEMES.dark;
+    note.hidden = false;
+    note.textContent = 'theme-bundle.js has no "' + name + '" — canvas falls back to dark (rebuild the bundle)';
+  }
+  const T = canvasTheme;
+
+  const bundledDock = THEMES && THEMES[name] && THEMES[name].dockview;
+  const dockClass = bundledDock ? "dockview-theme-" + bundledDock : DOCK_THEME_CLASS[name] || "dockview-theme-abyss";
+  document.getElementById("tg-dock-class").textContent = dockClass;
+  for (const el of document.querySelectorAll("[data-dock-theme]")) el.classList.add(dockClass);
+
+  // Icons from the app's registry, drawn exactly as Icon.tsx draws them.
+  const SVG = "http://www.w3.org/2000/svg";
+  for (const ph of document.querySelectorAll("i[data-icon]")) {
+    const shapes = ICONS && ICONS[ph.dataset.icon];
+    const svg = document.createElementNS(SVG, "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 14 14", width: 14, height: 14, "aria-hidden": "true", focusable: "false", fill: "none", stroke: "currentColor", "stroke-width": 1.4, "stroke-linecap": "round", "stroke-linejoin": "round" })) svg.setAttribute(k, v);
+    for (const s of shapes || []) {
+      const el = document.createElementNS(SVG, s.tag);
+      for (const [k, v] of Object.entries(s)) if (k !== "tag") el.setAttribute(k, v);
+      svg.appendChild(el);
+    }
+    ph.replaceWith(svg);
+  }
+  // dockview's own tab close glyph (dockview-core svg.js createCloseButton).
+  for (const a of document.querySelectorAll("[data-dv-close]")) {
+    a.innerHTML = '<svg class="dv-svg" width="11" height="11" viewBox="0 0 28 28" aria-hidden="false" focusable="false"><path d="M2.1 27.3L0 25.2L11.55 13.65L0 2.1L2.1 0L13.65 11.55L25.2 0L27.3 2.1L15.75 13.65L27.3 25.2L25.2 27.3L13.65 15.75L2.1 27.3Z"></path></svg>';
+  }
+
+  // Trace column tracks: traceColumns.ts defaults through gridTemplateColumnsFor.
+  const TRACE_TRACKS = "64px 110px 100px 110px 96px 220px 44px minmax(360px, 1fr) 40px";
+  for (const el of document.querySelectorAll("[data-trace-grid]")) el.style.gridTemplateColumns = TRACE_TRACKS;
+
+  if (!T) return;
+
+  // Inline colors the app also resolves from theme() at render time.
+  for (const el of document.querySelectorAll("[data-theme-color]")) el.style.background = T[el.dataset.themeColor];
+  const wheel = (spec) => {
+    const [kind, i] = spec.split(":");
+    const w = kind === "bus" ? T.busWheel : T.signalWheel;
+    return w[Number(i) % w.length];
+  };
+  for (const el of document.querySelectorAll("[data-wheel]")) el.style.background = wheel(el.dataset.wheel);
+  for (const el of document.querySelectorAll("[data-busnode]")) {
+    const c = T.busWheel[Number(el.dataset.busnode)];
+    el.style.background = "color-mix(in srgb, " + c + " 22%, " + T.graphBusNodeBase + ")";
+    el.style.borderColor = c;
+  }
+  for (const el of document.querySelectorAll("[data-busbar]")) {
+    const c = T.busWheel[Number(el.dataset.busbar)];
+    el.style.background = c;
+    el.style.boxShadow = "0 0 6px " + c + "73";
+  }
+  for (const el of document.querySelectorAll("[data-edge]")) {
+    const e = el.dataset.edge;
+    el.style.stroke = e === "neutral" ? T.graphNeutralEdge : wheel(e);
+    el.style.strokeWidth = "8";
+  }
+
+  // Plot side list: PlotArea.tsx's `.plot-signal-row` markup, series in wheel slots.
+  const SERIES = [
+    { sig: "PackVoltage", msg: "BMS_PackStatus", val: "398.4", unit: "V", bus: 0, cls: "primary" },
+    { sig: "PackCurrent", msg: "BMS_PackStatus", val: "-112.0", unit: "A", bus: 0, cls: "selected" },
+    { sig: "Cell01_Voltage", msg: "BMS_CellVoltages", val: "4.002", unit: "V", bus: 0, cls: "" },
+    { sig: "MotorSpeed", msg: "INV_Status", val: "3 412", unit: "rpm", bus: 1, cls: "" },
+    { sig: "PackPower", msg: "Computed", val: "-44.6", unit: "kW", bus: 0, cls: "math" },
+    { sig: "CoolantTemp", msg: "TMS_Temps", val: "41.5", unit: "°C", bus: 2, cls: "hidden" },
+  ];
+  const rows = document.getElementById("tg-plot-rows");
+  SERIES.forEach((s, i) => {
+    const row = document.createElement("div");
+    row.className = "plot-signal-row" + (s.cls ? " " + s.cls : "");
+    row.innerHTML =
+      '<span class="color-chip-wrap color-chip-wrap-bar"><button type="button" class="color-chip color-chip-bar plot-signal-swatch' + (s.cls === "hidden" ? " color-chip-hidden" : "") + '"></button></span>' +
+      '<div class="plot-signal-text"><span class="plot-signal-name"></span>' +
+      '<span class="plot-signal-message name-row"><span class="color-chip color-chip-dot plot-bus-swatch"></span><span class="name-row-text"></span></span></div>' +
+      '<div class="plot-signal-readout"><span class="plot-signal-value"></span>' +
+      (i === 3 ? '<button type="button" class="combobox-trigger plot-signal-unit-chip converted"><span class="combobox-trigger-label"></span></button>' : '<span class="plot-signal-unit"></span>') +
+      (i < 2 ? '<small class="plot-signal-delta">Δ −1.6</small>' : "") + "</div>" +
+      (i === 2 ? '<span class="plot-signal-pattern-badge">◇</span>' : '<button class="plot-signal-remove"></button>');
+    row.querySelector(".plot-signal-swatch").style.background = T.signalWheel[i];
+    row.querySelector(".plot-bus-swatch").style.background = T.busWheel[s.bus];
+    row.querySelector(".plot-signal-name").textContent = s.sig;
+    row.querySelector(".name-row-text").textContent = s.msg;
+    row.querySelector(".plot-signal-value").textContent = s.val;
+    (row.querySelector(".plot-signal-unit") || row.querySelector(".combobox-trigger-label")).textContent = i === 3 ? "rad/s" : s.unit;
+    const rm = row.querySelector(".plot-signal-remove");
+    if (rm) rm.innerHTML = '<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg>';
+    rows.appendChild(row);
+  });
+
+  // Every ThemeColors entry, as a labelled swatch (scaffolding).
+  const colors = document.getElementById("tg-colors");
+  for (const [k, v] of Object.entries(T)) {
+    if (typeof v !== "string" || k === "name") continue;
+    const d = document.createElement("div");
+    d.innerHTML = '<span class="tg-sw"></span>';
+    d.firstChild.style.background = v;
+    d.appendChild(document.createTextNode(k + "  " + v));
+    colors.appendChild(d);
+  }
+
+  // ---------------- canvas ----------------
+  const AXIS_FONT = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+  const CHIP_FONT = "600 9.5px ui-monospace, monospace";
+  function sizeCanvas(cv, w, h) {
+    const r = window.devicePixelRatio || 1;
+    cv.width = Math.round(w * r); cv.height = Math.round(h * r);
+    cv.style.width = w + "px"; cv.style.height = h + "px";
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(r, 0, 0, r, 0, 0);
+    return ctx;
+  }
+  function chip(ctx, x, y, text, color) {
+    ctx.font = CHIP_FONT;
+    const w = ctx.measureText(text).width + 8, h = 13;
+    ctx.fillStyle = T.canvasChipFill;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash([]);
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.fillStyle = color; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    ctx.fillText(text, x + 4, y + h / 2 + 0.5);
+    return w;
+  }
+  function drawPlot() {
+    const host = document.getElementById("tg-plot-host");
+    const cv = document.getElementById("tg-plot");
+    const W = Math.max(200, host.clientWidth), H = Math.max(120, host.clientHeight);
+    const ctx = sizeCanvas(cv, W, H);
+    ctx.clearRect(0, 0, W, H);
+    const L = 52, TOP = 22, R = W - 8, B = H - 34;
+    const pw = R - L, ph = B - TOP;
+    const x0 = 0, x1 = 10, y0 = -1.2, y1 = 1.2;
+    const X = (t) => L + ((t - x0) / (x1 - x0)) * pw;
+    const Y = (v) => B - ((v - y0) / (y1 - y0)) * ph;
+    // grid + ticks + axis text
+    ctx.lineWidth = 1; ctx.font = AXIS_FONT;
+    for (let t = 0; t <= 10; t++) {
+      const x = Math.round(X(t)) + 0.5;
+      ctx.strokeStyle = T.axisGrid; ctx.beginPath(); ctx.moveTo(x, TOP); ctx.lineTo(x, B); ctx.stroke();
+      ctx.strokeStyle = T.axisTicks; ctx.beginPath(); ctx.moveTo(x, B); ctx.lineTo(x, B + 4); ctx.stroke();
+      ctx.fillStyle = T.axisText; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText(t + " s", x, B + 20);
+    }
+    for (let v = -1; v <= 1.001; v += 0.5) {
+      const y = Math.round(Y(v)) + 0.5;
+      ctx.strokeStyle = T.axisGrid; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+      ctx.strokeStyle = T.axisTicks; ctx.beginPath(); ctx.moveTo(L - 4, y); ctx.lineTo(L, y); ctx.stroke();
+      ctx.fillStyle = T.axisText; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillText((v * 400 / 1).toFixed(0), L - 7, y);
+    }
+    // enum lane strip at the top of the box: default fill, one extrapolated
+    // (hatched in `background`) stretch, label boxed per the theme's opacity.
+    const laneY = TOP + 2, laneH = 16;
+    ctx.save();
+    ctx.fillStyle = T.laneFillDefault;
+    ctx.fillRect(X(0), laneY, X(6) - X(0), laneH);
+    ctx.fillRect(X(6), laneY, X(10) - X(6), laneH);
+    ctx.beginPath(); ctx.rect(X(8), laneY, X(10) - X(8), laneH); ctx.clip();
+    ctx.strokeStyle = T.background; ctx.lineWidth = 2;
+    for (let s = X(8) - laneH; s < X(10); s += 6) { ctx.beginPath(); ctx.moveTo(s, laneY + laneH); ctx.lineTo(s + laneH, laneY); ctx.stroke(); }
+    ctx.restore();
+    ctx.font = CHIP_FONT; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    for (const [tx, label] of [[0.1, "Standby"], [6.1, "Drive"]]) {
+      const w = ctx.measureText(label).width + 6;
+      ctx.globalAlpha = T.laneLabelBoxOpacity; ctx.fillStyle = T.canvasChipFill; ctx.fillRect(X(tx), laneY + 2, w, laneH - 4); ctx.globalAlpha = 1;
+      ctx.fillStyle = T.axisText; ctx.fillText(label, X(tx) + 3, laneY + laneH / 2 + 0.5);
+    }
+    // series in signalWheel slots 0..5
+    ctx.save(); ctx.beginPath(); ctx.rect(L, TOP, pw, ph); ctx.clip();
+    ctx.lineWidth = 1.25; ctx.setLineDash([]);
+    for (let i = 0; i < 6; i++) {
+      ctx.strokeStyle = T.signalWheel[i];
+      ctx.beginPath();
+      for (let k = 0; k <= 400; k++) {
+        const t = (k / 400) * 10;
+        const v = 0.75 * Math.sin(t * (0.6 + i * 0.17) + i) * Math.exp(-0.02 * i * t) + (i - 2.5) * 0.12 + 0.04 * Math.sin(t * 13 + i * 3);
+        k ? ctx.lineTo(X(t), Y(v)) : ctx.moveTo(X(t), Y(v));
+      }
+      ctx.stroke();
+    }
+    // vertical markers: [t, color, dash]
+    const vline = (t, color, dash) => { ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(Math.round(X(t)) + 0.5, TOP); ctx.lineTo(Math.round(X(t)) + 0.5, B); ctx.stroke(); ctx.setLineDash([]); };
+    const hline = (v, color) => { ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(L, Math.round(Y(v)) + 0.5); ctx.lineTo(R, Math.round(Y(v)) + 0.5); ctx.stroke(); ctx.setLineDash([]); };
+    const EVENTS = [
+      [0.6, T.eventTruncation, "truncated"],
+      [1.8, T.eventMarker, "wake-up"],
+      [5.2, T.eventBusError, "bus error ×14"],
+      [8.6, T.eventDroppedFrames, "dropped 312"],
+    ];
+    for (const [t, c] of EVENTS) vline(t, c, [2, 3]);
+    vline(3.2, T.cursorA, [4, 3]);
+    vline(7.45, T.cursorB, [4, 3]);
+    vline(6.3, T.crosshair, [4, 3]);
+    hline(0.55, T.cursorA);
+    hline(-0.45, T.cursorB);
+    ctx.restore();
+    // gutter chips: event labels above the box, cursor times below the ticks
+    for (const [t, c, label] of EVENTS) chip(ctx, X(t) + 2, 4, label, c);
+    chip(ctx, X(3.2) + 2, B + 5, "A 3.200 s", T.cursorA);
+    chip(ctx, X(7.45) + 2, B + 5, "B 7.450 s", T.cursorB);
+    chip(ctx, 2, Y(0.55) - 6, "H1 401", T.cursorA);
+  }
+  function drawWheels() {
+    const cv = document.getElementById("tg-wheels");
+    const W = Math.max(300, cv.parentElement.clientWidth), H = 92;
+    const ctx = sizeCanvas(cv, W, H);
+    ctx.fillStyle = T.background; ctx.fillRect(0, 0, W, H);
+    const strip = (wheel, y, label) => {
+      ctx.font = AXIS_FONT; ctx.fillStyle = T.axisText; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+      ctx.fillText(label, 6, y + 14);
+      const x0 = 92, cell = Math.min(60, (W - x0 - 6) / 16);
+      wheel.forEach((c, i) => {
+        ctx.fillStyle = c; ctx.fillRect(x0 + i * cell, y, cell - 4, 18);
+        ctx.fillStyle = c; ctx.textAlign = "center"; ctx.fillText(String(i), x0 + i * cell + (cell - 4) / 2, y + 30);
+      });
+    };
+    strip(T.signalWheel, 6, "signalWheel");
+    strip(T.busWheel, 52, "busWheel");
+  }
+  const redraw = () => { drawPlot(); drawWheels(); };
+  window.addEventListener("load", redraw);
+  window.addEventListener("resize", redraw);
+})();
+
+// Forced :hover / :focus / :focus-visible previews, derived from the app's
+// own rules: each such selector is cloned with the pseudo-class swapped for
+// a `.force-*` class. Reads the live linked sheet; where the browser
+// refuses its rules over file:// it reads the copy in theme-bundle.js.
+window.addEventListener("load", function () {
+  let rules = null;
+  for (const s of document.styleSheets) {
+    if (s.href && /\/apps\/gui\/src\/index\.css$/.test(s.href)) {
+      try { rules = s.cssRules; } catch (e) { rules = null; }
+    }
+  }
+  if (!rules && window.CANNET_INDEX_CSS && "replaceSync" in CSSStyleSheet.prototype) {
+    const copy = new CSSStyleSheet();
+    copy.replaceSync(window.CANNET_INDEX_CSS);
+    rules = copy.cssRules;
+  }
+  if (!rules) return;
+  const out = [];
+  for (const r of rules) {
+    if (!(r instanceof CSSStyleRule) || !/:(hover|focus)/.test(r.selectorText)) continue;
+    const sel = r.selectorText
+      .replace(/:focus-visible/g, ".force-focus-visible")
+      .replace(/:focus(?![-\w])/g, ".force-focus")
+      .replace(/:hover/g, ".force-hover");
+    out.push(sel + "{" + r.style.cssText + "}");
+  }
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(out.join("\n"));
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+});
+</script>
+</body>
+</html>

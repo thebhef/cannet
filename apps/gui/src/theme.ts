@@ -26,7 +26,7 @@ import { useSyncExternalStore } from "react";
 /// Theme identities. Also the value of the host's `theme` setting and of
 /// the `data-theme` attribute the stylesheet's token blocks key off — the
 /// setting *is* the theme name, verbatim.
-export type ThemeName = "dark" | "light" | "lighthk";
+export type ThemeName = "dark" | "light" | "lighthk" | "realdark" | "llama";
 
 /// The semantic colors JS paints with. Names are roles, not shades —
 /// two entries that share a value today but mean different things stay
@@ -86,6 +86,13 @@ export interface ThemeColors {
 /// means the same thing whichever theme is active.
 export interface Theme extends ThemeColors {
   name: ThemeName;
+  /// Which of dockview's own theme objects paints the tab strip and
+  /// group borders under this theme. Dockview draws that chrome from
+  /// its theme object, not from the token layer, so the nearest of the
+  /// ones it ships is picked per theme: `abyss` for the blue-leaning
+  /// dark themes, `dark` for the neutral one, `light` for every light
+  /// background.
+  dockview: "abyss" | "dark" | "light";
   /// The 16-color signal wheel (ADR 0026): every surface that colors a
   /// signal draws from it, so the palettes can't drift apart. Each entry
   /// holds WCAG-AA contrast (≥ 4.5:1) against this theme's background —
@@ -139,6 +146,7 @@ export interface Theme extends ThemeColors {
 
 const DARK: Theme = {
   name: "dark",
+  dockview: "abyss",
   background: "#0e1116",
   axisText: "#cbd5e1",
   axisGrid: "#222b35",
@@ -198,6 +206,7 @@ const DARK: Theme = {
 /// hash or a list position means the same thing in both wheels.
 const LIGHT: Theme = {
   name: "light",
+  dockview: "light",
   background: "#f4f5f7",
   axisText: "#334155",
   axisGrid: "#e2e6ec",
@@ -259,6 +268,7 @@ const LIGHT: Theme = {
 /// than light's.
 const LIGHTHK: Theme = {
   name: "lighthk",
+  dockview: "light",
   background: "#fddde7",
   axisText: "#781c38",
   axisGrid: "#fccad9",
@@ -308,10 +318,79 @@ const LIGHTHK: Theme = {
   ],
 };
 
+/// The neutral dark theme (`realdark`). Same construction as its
+/// stylesheet block (see `index.css`): dark's values in OKLCH, neutrals
+/// at zero chroma, accents at three quarters of theirs.
+///
+/// The wheels are dark's own, slot for slot. They were tuned against a
+/// background of the same lightness, so they hold their contrast here
+/// (`palette.test.ts` re-checks it against this background), and a
+/// signal keeps the exact color it had in dark — desaturating a wheel
+/// would cost the series their separation, which is the wheel's job.
+const REALDARK: Theme = {
+  name: "realdark",
+  dockview: "dark",
+  background: "#111111",
+  axisText: "#d4d4d4",
+  axisGrid: "#2a2a2a",
+  axisTicks: "#454545",
+  cursorA: "#f5db7b",
+  cursorB: "#e77081",
+  crosshair: "#787878",
+  eventMarker: "#78c8ed",
+  eventTruncation: "#d3a560",
+  eventBusError: "#e67369",
+  eventDroppedFrames: "#ea9765",
+  canvasChipFill: "#0c0c0c",
+  laneFillDefault: "rgba(12, 12, 12, 0.65)",
+  busUnknown: "#a2a2a2",
+  busUnset: "#545454",
+  graphNeutralEdge: "#a2a2a2",
+  graphBusNodeBase: "#161616",
+  laneLabelShadowPasses: 2,
+  laneLabelBoxOpacity: 0,
+  signalWheel: DARK.signalWheel,
+  busWheel: DARK.busWheel,
+};
+
+/// The media-player theme (`llama`), after the late-90s desktop
+/// player skins. Same construction as its stylesheet block (see
+/// `index.css`): gunmetal chrome around black displays read in phosphor
+/// green, so the canvas is a display — black, with a green graticule.
+/// Its wheels are dark's, for the reason {@link REALDARK} gives — the
+/// background is as dark as dark's.
+const LLAMA: Theme = {
+  name: "llama",
+  dockview: "abyss",
+  background: "#1c1c2b",
+  axisText: "#1cc81c",
+  axisGrid: "#123016",
+  axisTicks: "#2a5a30",
+  cursorA: "#fed945",
+  cursorB: "#fd5878",
+  crosshair: "#7b7b9c",
+  eventMarker: "#53cbfd",
+  eventTruncation: "#e49e15",
+  eventBusError: "#fd5d54",
+  eventDroppedFrames: "#fd8b42",
+  canvasChipFill: "#000000",
+  laneFillDefault: "rgba(0, 0, 0, 0.65)",
+  busUnknown: "#7fb083",
+  busUnset: "#4f6a52",
+  graphNeutralEdge: "#7fb083",
+  graphBusNodeBase: "#14141f",
+  laneLabelShadowPasses: 2,
+  laneLabelBoxOpacity: 0,
+  signalWheel: DARK.signalWheel,
+  busWheel: DARK.busWheel,
+};
+
 export const THEMES: Readonly<Record<ThemeName, Theme>> = {
   dark: DARK,
   light: LIGHT,
   lighthk: LIGHTHK,
+  realdark: REALDARK,
+  llama: LLAMA,
 };
 
 /// The theme name every color decision resolves through. Module state

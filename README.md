@@ -1831,9 +1831,11 @@ replacement for it — the file is the durable contract and editing it by
 hand is a supported path (ADR 0034). Every row shows the field name it
 writes, so the panel teaches the file.
 
-- **Theme.** **General → Theme** switches between `dark` (the default),
-  `light`, and `lighthk` (a pink theme). It applies immediately — no
-  restart — and the whole window follows, plot canvases included.
+- **Theme.** **General → Theme** switches between `realdark` (the
+  default — dark without the blue cast), `dark`, `llama` (gunmetal
+  chrome around black displays read in phosphor green, after the
+  late-90s media-player skins), `light`, and `lighthk` (a pink theme).
+  It applies immediately — no restart — and the whole window follows, plot canvases included.
   Colors you picked yourself (a bus color, a per-signal color, a
   color-map rule) are stored with the project and render exactly as
   chosen under any theme; only the colors the app derives follow the

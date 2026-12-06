@@ -4,7 +4,14 @@ import { invoke } from "./ipc";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { DockviewDefaultTab, DockviewReact, themeAbyss, themeLight } from "dockview";
+import {
+  DockviewDefaultTab,
+  DockviewReact,
+  themeAbyss,
+  themeDark,
+  themeLight,
+  type DockviewTheme,
+} from "dockview";
 import type { DockviewApi, DockviewReadyEvent, SerializedDockview } from "dockview";
 
 import type {
@@ -149,7 +156,7 @@ import { ServerTrustDialogs } from "./ServerTrustDialog";
 import { raiseServerTrust } from "./serverTrust";
 import { ClearColorsConfirmModal } from "./ClearColorsConfirmModal";
 import { areasWithoutColorPicks } from "./plotPanelConfig";
-import { useThemeName } from "./theme";
+import { THEMES, useThemeName, type Theme } from "./theme";
 import { SplashOverlay, useSplashVisible } from "./SplashOverlay";
 import { ClosingOverlay } from "./ClosingOverlay";
 import {
@@ -287,6 +294,13 @@ type AutomationConfig = {
   showPoints: string | null;
 };
 
+/// Dockview's own theme objects, by the name a {@link Theme} picks.
+const DOCK_THEMES: Record<Theme["dockview"], DockviewTheme> = {
+  abyss: themeAbyss,
+  dark: themeDark,
+  light: themeLight,
+};
+
 // How long to let the connected session settle before bracketing a
 // capture — connect clears the buffer and the rest-of-bus simulation
 // spins up, so the first second or two isn't representative.
@@ -417,9 +431,8 @@ export function App() {
   // than from our token layer, so the tab strip and group borders are
   // the one piece of the window a `data-theme` flip cannot reach. Swap
   // the object instead.
-  // Dockview ships two of them, so every light-background theme takes
-  // the light one.
-  const dockTheme = useThemeName() === "dark" ? themeAbyss : themeLight;
+  // Each theme names the dockview object nearest to it.
+  const dockTheme = DOCK_THEMES[THEMES[useThemeName()].dockview];
   // DIAG. The reporter is unconditional — it carries the host's
   // UI-liveness heartbeat — but the diagnostic machinery it feeds is
   // armed only when the launch asked for it (`--diag`, implied by the

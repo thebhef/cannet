@@ -11,6 +11,8 @@ const BLOCK_END: Record<string, string> = {
   dark: "/* === end theme tokens === */",
   light: "/* === end light theme tokens === */",
   lighthk: "/* === end lighthk theme tokens === */",
+  realdark: "/* === end realdark theme tokens === */",
+  llama: "/* === end llama theme tokens === */",
 };
 
 /// Custom properties one theme's block declares, by name.
@@ -144,6 +146,19 @@ describe("themes", () => {
       }
     }
     expect(THEMES.dark.laneLabelShadowPasses).toBe(2);
+  });
+
+  it("pick dockview's light chrome exactly when their background is light", () => {
+    // Dockview paints its tab strip from its own theme object, so a dark
+    // theme on dockview's light chrome (or the reverse) would be the one
+    // panel of the window in the wrong scheme.
+    const lum = (hex: string) =>
+      [1, 3, 5].reduce((s, i, k) => s + [0.2126, 0.7152, 0.0722][k] * parseInt(hex.slice(i, i + 2), 16), 0) / 255;
+    for (const t of Object.values(THEMES)) {
+      expect(t.dockview === "light", t.name).toBe(lum(t.background) > 0.5);
+    }
+    // The neutral theme takes dockview's neutral chrome, not the blue one.
+    expect(THEMES.realdark.dockview).toBe("dark");
   });
 
   it("key every theme object by its own name", () => {

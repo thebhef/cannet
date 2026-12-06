@@ -153,8 +153,9 @@ struct ScreenshotArgs {
     /// `cannet-screenshot-<theme>` directory beside `--out-dir`.
     #[arg(long)]
     app_data_dir: Option<PathBuf>,
-    /// Theme to photograph in — `dark`, `light` or `lighthk`. Seeded
-    /// into the isolated profile, which is where the app reads it from.
+    /// Theme to photograph in — `dark`, `light`, `lighthk`, `realdark`
+    /// or `llama`. Seeded into the isolated profile, which is where the
+    /// app reads it from.
     #[arg(long, default_value = "dark")]
     theme: String,
 }
