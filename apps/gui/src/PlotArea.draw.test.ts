@@ -2108,6 +2108,25 @@ describe("plot calendar time (time_display = calendar)", () => {
     expect(labels[0]).toMatch(/^06:40/);
   });
 
+  it("dates the first tick and each tick that starts a new day", () => {
+    expect(xTickLabels([0, 3600, 7200, 10800], 0, 10800, CAL)).toEqual([
+      "14 22:06:40",
+      "23:06:40",
+      "15 00:06:40",
+      "01:06:40",
+    ]);
+    // A one-day window dates no tick: the title names the day.
+    expect(xTickLabels([0, 3600], 0, 3600, CAL)).toEqual(["22:06:40.0", "23:06:40.0"]);
+  });
+
+  it("dates the hovered time, as short as the window allows", () => {
+    const { ctx, ops } = recorder();
+    drawXAxisTimeLabel(ctx, lineU(0, 7200), { ...BOX, hoverX: 7200, calendar: CAL });
+    expect(ops.find((o) => o.op === "fillText")?.args[0]).toBe(
+      "Time on 2023-11-14 and 2023-11-15 · 15 00:06:40.0",
+    );
+  });
+
   it("keeps elapsed ticks without a calendar reading", () => {
     expect(xTickLabels([0, 5, 10], 0, 10, null)).toEqual(
       [0, 5, 10].map((v) => formatElapsed(v, fracDigitsForSpan(10))),
@@ -2143,7 +2162,7 @@ describe("plot calendar time (time_display = calendar)", () => {
     const { ctx, ops } = recorder();
     drawXAxisTimeLabel(ctx, lineU(0, 10), { ...BOX, hoverX: 2, calendar: CAL });
     const text = ops.find((o) => o.op === "fillText")?.args[0] as string;
-    expect(text.split(" · ")[1]).toMatch(/^\d\d:06:42/);
+    expect(text.split(" · ")[1]).toMatch(/^14 22:06:42/);
   });
 
   it("keeps the elapsed label on a relative timeline", () => {

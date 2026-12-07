@@ -525,7 +525,9 @@ and reads elapsed under either. In calendar mode a table time cell
 shows the whole pattern plus the elapsed column's fraction digits; a
 plot's ticks read time of day, and its x-axis title carries the date —
 `Time on <date>`, `Time on <d1> and <d2>`, or `Time between <first>,
-<last>` as the window spans one, two or more dates.
+<last>` as the window spans one, two or more dates. Once it spans
+more than one, the first tick and each tick that starts a new day
+lead with a short date.
 _Avoid_: "real time" or "absolute time" for the calendar reading, and
 "relative time" for elapsed — a relative *timeline* is the anchorless
 case, which is a different fact.

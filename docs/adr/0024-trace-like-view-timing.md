@@ -42,8 +42,13 @@ origin for the whole application.
    digits the elapsed column would show (`format.ts::formatCalendarCell`);
    a plot's ticks read time of day with the leading fields the window
    shares dropped, and its x-axis title names the window's date(s)
-   (`format.ts::calendarWindow`); the free cursor's reading beside
-   that title always keeps its hour. Durations (Δt, a period) stay
+   (`format.ts::calendarWindow`). Once the window touches more than
+   one local day, the first tick and each tick on a later day than
+   the tick before it lead with a short date — the fewest of the
+   user's date fields that tell the window's days apart: the day
+   inside one month, month and day inside one year, the year too
+   across years. The free cursor's reading beside that title always
+   carries that short date and always keeps its hour. Durations (Δt, a period) stay
    durations in both readings.
 
 3. **Elapsed time renders as `[d:][hh:][mm:]ss.ffff`** — only the
