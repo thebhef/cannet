@@ -72,6 +72,7 @@ describe("Icon registry", () => {
       "x",
       "enter",
       "refresh",
+      "copy",
     ];
     expect([...ICON_NAMES].sort()).toEqual([...expected].sort());
   });

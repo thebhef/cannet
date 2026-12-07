@@ -84,6 +84,7 @@ export const ICON_NAMES = [
   "x",
   "enter",
   "refresh",
+  "copy",
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -243,6 +244,11 @@ export const ICON_REGISTRY: Readonly<Record<IconName, readonly IconShape[]>> = {
   refresh: [
     { tag: "path", d: "M7 2.5A4.5 4.5 0 1 1 3.4 4.3" },
     { tag: "path", d: "M4.3 1.6L3.4 4.3 6.2 4.9" },
+  ],
+  // Two overlapping sheets: make a copy of the thing on this row.
+  copy: [
+    { tag: "path", d: "M2.5 5h6.5v6.5h-6.5z" },
+    { tag: "path", d: "M5 5V2.5h6.5v6.5H9" },
   ],
 };
 
