@@ -194,6 +194,13 @@ section above comes first.
     carry a system dimension (e.g. string- vs cell-level vs LV supply
     voltage); the per-unit view groups each dimension separately.
     Ungroomed.
+17. [Task 178 — Feature Registry and Evidence Log](0178-feature-registry-and-evidence-log.md)
+    — the first step of the feature-maturity concept: a generated
+    JSONL registry of every command and panel kind under `features/`,
+    an append-only evidence log beside it (who exercised or reviewed
+    what, on which build), and an owner interview to seed it. Opened
+    by owner instruction 2026-12-06; **needs grilling** before its
+    second phase (three open questions).
 
 ## Notes
 
