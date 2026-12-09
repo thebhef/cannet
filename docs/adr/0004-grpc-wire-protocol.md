@@ -7,7 +7,7 @@ Status: accepted (2026-05-24)
 All non-in-process driver communication uses **gRPC over HTTP/2**.
 The Rust implementation is [`tonic`](https://docs.rs/tonic)
 (MIT) with [`prost`](https://docs.rs/prost) (Apache-2.0) for
-protobuf encoding; `tonic-build` (MIT) runs codegen on both server
+protobuf encoding; `tonic-prost-build` (MIT) runs codegen on both server
 and client. The schema lives in `crates/cannet-wire` as `.proto`
 files — one source of truth for every speaker of the protocol.
 
@@ -117,7 +117,7 @@ framing is sub-percent.
 ## Consequences
 
 - **`cannet-wire` is the only place the protocol changes.** Edits
-  to `.proto` files there propagate through `tonic-build` on every
+  to `.proto` files there propagate through `tonic-prost-build` on every
   consumer. Field additions are non-breaking; removals require
   `reserved`.
 - **Server-side response streams are plain channels.** The server

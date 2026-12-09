@@ -7,11 +7,12 @@ publish.workspace = true
 
 [dependencies]
 cannet-core = { path = "../cannet-core" }
-prost = "0.13"
-tonic = "0.12"
+prost = "0.14"
+tonic = "0.14"
+tonic-prost = "0.14"
 
 [build-dependencies]
-tonic-build = "0.12"
+tonic-prost-build = "0.14"
 protoc-bin-vendored = "3"
 
 [lints]

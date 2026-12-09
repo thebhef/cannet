@@ -219,7 +219,7 @@ async fn a_server_older_than_server_info_is_not_mistaken_for_a_refused_token() {
         let _ = Server::builder()
             .tls_config(tls)
             .unwrap()
-            .layer(tonic::service::interceptor(gate))
+            .layer(tonic::service::InterceptorLayer::new(gate))
             .add_service(service)
             .serve_with_incoming(stream)
             .await;

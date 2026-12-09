@@ -6,7 +6,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `cannet` carries the unversioned `ServerInfo` a server answers
     // whichever majors it serves (ADR 0059). prost emits one module per
     // package, so `src/lib.rs` includes both.
-    tonic_build::configure().compile_protos(
+    tonic_prost_build::configure().compile_protos(
         &["proto/cannet.proto", "proto/cannet_info.proto"],
         &["proto"],
     )?;

@@ -75,7 +75,10 @@ fn wordlist() -> &'static [&'static str] {
 /// trailing partial range, throw it away and draw again. `bound` up to
 /// `u16::MAX as usize + 1` is supported; the wordlist's 7776 is nowhere
 /// near that ceiling, so rejection is rare in practice.
-fn uniform_index(rng: &dyn ring::rand::SecureRandom, bound: usize) -> Result<usize, TokenError> {
+fn uniform_index(
+    rng: &dyn aws_lc_rs::rand::SecureRandom,
+    bound: usize,
+) -> Result<usize, TokenError> {
     assert!(bound > 0, "uniform_index: bound must be positive");
     // `usize::from` (never a truncating cast) keeps every value here
     // lossless; the widest quantity, `draw_space`, is 65536.
@@ -101,7 +104,7 @@ fn uniform_index(rng: &dyn ring::rand::SecureRandom, bound: usize) -> Result<usi
 /// chosen uniformly and independently (repeats across the five slots
 /// are allowed, exactly like independent dice rolls).
 fn generate_words() -> Result<Vec<&'static str>, TokenError> {
-    let rng = ring::rand::SystemRandom::new();
+    let rng = aws_lc_rs::rand::SystemRandom::new();
     let words = wordlist();
     (0..PASSPHRASE_WORDS)
         .map(|_| uniform_index(&rng, words.len()).map(|i| words[i]))
@@ -443,7 +446,7 @@ mod tests {
         // Boundary bounds: 1 (degenerate, always index 0), a power of
         // two that divides 65536 evenly (no rejection ever fires), and
         // 7776 (the real wordlist size, which does reject sometimes).
-        let rng = ring::rand::SystemRandom::new();
+        let rng = aws_lc_rs::rand::SystemRandom::new();
         for bound in [1usize, 2, 7776, usize::from(u16::MAX) + 1] {
             for _ in 0..200 {
                 let index = uniform_index(&rng, bound).unwrap();

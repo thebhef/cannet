@@ -788,8 +788,7 @@ async fn run_proxy(args: ProxyArgs) -> Result<(), Box<dyn std::error::Error>> {
     // bring down. No delay and no keepalive are `Server::builder`'s own
     // defaults.
     let connections = logging::PerPeerLimit::default();
-    let listener =
-        TcpIncoming::new(args.bind, true, None).map_err(|e| e as Box<dyn std::error::Error>)?;
+    let listener = TcpIncoming::bind(args.bind)?.with_nodelay(Some(true));
     let incoming = noting_connections(listener, move |peer| {
         if connections.admit(peer, Instant::now()) {
             logging::info(PROXY, logging::connection_note(peer));
