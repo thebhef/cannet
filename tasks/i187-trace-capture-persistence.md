@@ -7,7 +7,8 @@ src: history
 kind: Task 9 · Phase 9 of the original plan
 area: Task history
 released: v0.2.0
-updated: '2026-12-10'
+created: '2026-06-10'
+updated: '2026-06-10'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/phased-implementation.md @ 8015748^
 prs:

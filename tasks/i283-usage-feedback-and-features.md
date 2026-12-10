@@ -7,7 +7,8 @@ src: history
 kind: Task 134 · completed
 area: Task history
 released: Unreleased
-updated: '2026-12-10'
+created: '2026-09-05'
+updated: '2026-09-23'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/tasks/0134-usage-feedback-and-features.md @ 3df41f1^
 ---

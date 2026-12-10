@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 25
 area: 0.10.x — fix and stabilize
-updated: '2026-12-10'
+created: '2026-06-10'
+updated: '2026-08-04'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   The hardware/virtual-bus verify-and-fix pass (post-clear negative

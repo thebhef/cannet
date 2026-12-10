@@ -5,6 +5,7 @@ status: open
 sev: lo
 kind: Gap, not a defect
 area: examples, docs
+created: '2026-12-10'
 updated: '2026-12-10'
 found: 10 Dec 2026, screenshot capture; still holds at doc-closeout-2 (c09c27c)
 ---

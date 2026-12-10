@@ -7,7 +7,8 @@ src: history
 kind: Task 129 · completed, no task file
 area: Task history
 released: v0.10.0
-updated: '2026-12-10'
+created: '2026-08-30'
+updated: '2026-08-31'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: commit 24e76fb
 prs:

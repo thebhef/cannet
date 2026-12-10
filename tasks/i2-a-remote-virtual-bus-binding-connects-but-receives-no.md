@@ -6,6 +6,7 @@ sev: md
 kind: Confirmed in code
 area: GUI host connect path
 released: Unreleased
+created: '2026-12-10'
 updated: '2026-12-10'
 found: 10 Dec 2026, screenshot capture; fixed on doc-closeout-2 (c09c27c)
 ---

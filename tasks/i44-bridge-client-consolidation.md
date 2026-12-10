@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 40
 area: Beyond 0.10.x — feature rework and architecture
-updated: '2026-12-10'
+created: '2026-07-26'
+updated: '2026-07-26'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Gated on cannet-client growing a subscribe-timeout / dynamic-allocation

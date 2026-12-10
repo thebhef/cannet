@@ -7,7 +7,8 @@ src: history
 kind: Task 46 · completed
 area: Task history
 released: v0.6.0
-updated: '2026-12-10'
+created: '2026-08-04'
+updated: '2026-08-04'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/tasks/0046-settings-framework-and-view.md @ ab400d8^
 prs:

@@ -124,10 +124,11 @@ const SORT=[["n","Number"],["sev","Severity"],["new","Newest"],["old","Oldest"]]
 const SEVRANK={hi:0,md:1,lo:2,un:3};
 const SEVSVG={hi:'<path d="M3.5 8.5 8 4l4.5 4.5M3.5 13 8 8.5l4.5 4.5"/>',md:'<path d="M3.5 6h9M3.5 10.5h9"/>',lo:'<path d="M3.5 6 8 10.5 12.5 6"/>',un:'<circle cx="8" cy="8" r="5" stroke-dasharray="2.2 2.2"/>'};
 const sevIcon=k=>SEVSVG[k]?`<svg class="si si-${k}" viewBox="0 0 16 16" aria-hidden="true">${SEVSVG[k]}</svg>`:"";
-/* items imported before dates existed all count as created 10 Dec 2026, by owner request */
-const BASE_DATE="2026-12-10T00:00:00";
+/* an item with no created date counts as created 10 Dec 2026, by owner request */
+const BASE_DATE="2026-12-10";
 const created=it=>it.created||BASE_DATE;
-const fmtDate=iso=>{const d=new Date(iso);return isNaN(d)?"":d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})+(iso===BASE_DATE?"":" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}))};
+/* a bare YYYY-MM-DD is a calendar day: read it as local, show no time */
+const fmtDate=iso=>{const day=/^\d{4}-\d{2}-\d{2}$/.test(iso),d=new Date(day?iso+"T00:00:00":iso);return isNaN(d)?"":d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})+(day?"":" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}))};
 const SRC=[["","All sources"],["page","Found here"],["roadmap","cannet roadmap"],["pending","cannet pending close-out"],["backlog","cannet backlog.md"],["history","cannet task history"]];
 const relKey=r=>r==="Unreleased"?[1e9]:(r.match(/\d+/g)||[]).map(Number);
 const relCmp=(a,b)=>{const x=relKey(a),y=relKey(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(y[i]||0)-(x[i]||0);if(d)return d}return 0};

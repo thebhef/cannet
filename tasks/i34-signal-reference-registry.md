@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 112
 area: Beyond 0.10.x — feature rework and architecture
-updated: '2026-12-10'
+created: '2026-08-27'
+updated: '2026-08-31'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Every persisted signal reference moves onto one host-side registry, the

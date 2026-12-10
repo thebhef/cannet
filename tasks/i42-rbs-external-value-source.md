@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 28
 area: Beyond 0.10.x — feature rework and architecture
-updated: '2026-12-10'
+created: '2026-07-01'
+updated: '2026-08-14'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Cannet connects out to a value-source server that streams sparse

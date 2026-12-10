@@ -5,6 +5,7 @@ status: open
 sev: hi
 kind: Reproduced in the GUI
 area: cannet-server replay, GUI trace store
+created: '2026-12-10'
 updated: '2026-12-10'
 found: 10 Dec 2026, screenshot capture; still holds at doc-closeout-2 (c09c27c)
 ---

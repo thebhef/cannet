@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 23
 area: Beyond 0.10.x — feature rework and architecture
-updated: '2026-12-10'
+created: '2026-06-10'
+updated: '2026-08-27'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Triggers, math channels, per-series offset / gain, export.

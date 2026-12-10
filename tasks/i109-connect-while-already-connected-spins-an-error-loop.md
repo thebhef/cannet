@@ -6,7 +6,8 @@ sev: un
 src: backlog
 kind: '[cannet-gui]'
 area: Packaging and naming
-updated: '2026-12-10'
+created: '2026-07-25'
+updated: '2026-10-08'
 found: Imported from plans/backlog.md at doc-closeout-2 (c09c27c)
 ---
 

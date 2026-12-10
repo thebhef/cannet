@@ -6,7 +6,8 @@ sev: un
 src: pending
 kind: Pending close-out · task 136
 area: plans/tasks/pending-closeout
-updated: '2026-12-10'
+created: '2026-09-05'
+updated: '2026-12-06'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 prs:
 - number: 466

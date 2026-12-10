@@ -6,6 +6,7 @@ sev: md
 kind: Plan vs code drift
 area: plans, roadmap
 released: Unreleased
+created: '2026-12-10'
 updated: '2026-12-10'
 found: 10 Dec 2026, roadmap pass at a5511d7; resolved on doc-closeout-2 (c09c27c)
 ---

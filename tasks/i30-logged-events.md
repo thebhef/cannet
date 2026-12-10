@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 138
 area: Beyond 0.10.x — feature rework and architecture
-updated: '2026-12-10'
+created: '2026-09-06'
+updated: '2026-09-23'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   The project logger appends user-authored timeline events to the

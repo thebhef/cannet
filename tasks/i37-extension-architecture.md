@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 69
 area: Beyond 0.10.x — feature rework and architecture
-updated: '2026-12-10'
+created: '2026-08-14'
+updated: '2026-09-18'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Implement ADR 0051: out-of-process, GUI-host-supervised extensions on a

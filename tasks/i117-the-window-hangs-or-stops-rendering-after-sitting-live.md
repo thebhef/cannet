@@ -5,7 +5,8 @@ status: open
 sev: un
 src: backlog
 area: Packaging and naming
-updated: '2026-12-10'
+created: '2026-08-05'
+updated: '2026-10-08'
 found: Imported from plans/backlog.md at doc-closeout-2 (c09c27c)
 ---
 

@@ -7,7 +7,8 @@ src: history
 kind: Task 33 · completed
 area: Task history
 released: v0.2.0
-updated: '2026-12-10'
+created: '2026-07-11'
+updated: '2026-07-12'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/tasks/0033-dbc-view-rework.md @ ecda2d7^
 ---

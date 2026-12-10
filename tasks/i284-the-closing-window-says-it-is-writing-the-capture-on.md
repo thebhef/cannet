@@ -6,6 +6,8 @@ sev: md
 src: page
 kind: Defect
 area: Shutdown
+created: '2026-10-07'
+updated: '2026-10-08'
 found: Owner, captured by hand; moved from the owner review queue
 review:
 - date: '2026-10-07'

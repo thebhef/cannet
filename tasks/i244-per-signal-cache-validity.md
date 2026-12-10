@@ -7,7 +7,8 @@ src: history
 kind: Task 76 · completed
 area: Task history
 released: v0.9.0
-updated: '2026-12-10'
+created: '2026-08-14'
+updated: '2026-08-16'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/tasks/0076-per-signal-cache-validity.md @ 292f305^
 prs:

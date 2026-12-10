@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 119
 area: 0.10.x — fix and stabilize
-updated: '2026-12-10'
+created: '2026-08-25'
+updated: '2026-08-30'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Two DBCs that collide on one bus plus a project assigning both, so the

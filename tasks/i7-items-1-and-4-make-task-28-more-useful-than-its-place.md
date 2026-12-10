@@ -5,6 +5,7 @@ status: open
 sev: lo
 kind: Ordering note
 area: plans, examples
+created: '2026-12-10'
 updated: '2026-12-10'
 found: 10 Dec 2026, roadmap pass; rechecked on doc-closeout-2 (c09c27c)
 ---

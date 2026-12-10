@@ -7,7 +7,8 @@ src: pending
 kind: Pending close-out · task 165
 area: plans/tasks/pending-closeout
 released: Unreleased
-updated: '2026-12-10'
+created: '2026-10-07'
+updated: '2026-12-06'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 prs:
 - number: 558

@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 22
 area: Beyond 0.10.x — feature rework and architecture
-updated: '2026-12-10'
+created: '2026-06-10'
+updated: '2026-09-23'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: EDS ingestion and SDO / PDO decoding.
 ---

@@ -7,7 +7,8 @@ src: history
 kind: Task 81 · completed
 area: Task history
 released: v0.10.0
-updated: '2026-12-10'
+created: '2026-08-15'
+updated: '2026-08-27'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/tasks/0081-bus-scoped-decode.md @ aaa1e77^
 prs:

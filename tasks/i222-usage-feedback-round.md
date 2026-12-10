@@ -7,7 +7,8 @@ src: history
 kind: Task 52 · completed
 area: Task history
 released: v0.8.1
-updated: '2026-12-10'
+created: '2026-08-06'
+updated: '2026-08-06'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/tasks/0052-usage-feedback-round.md @ 6293bc3^
 prs:

@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 85
 area: Beyond 0.10.x — feature rework and architecture
-updated: '2026-12-10'
+created: '2026-08-22'
+updated: '2026-08-22'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   `SG_MUL_VAL_` parsed and modelled, the Database panel rendering nested

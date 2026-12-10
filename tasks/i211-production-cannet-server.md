@@ -7,7 +7,8 @@ src: history
 kind: Task 41 · completed
 area: Task history
 released: v0.9.0
-updated: '2026-12-10'
+created: '2026-07-27'
+updated: '2026-08-15'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/tasks/0041-production-cannet-server.md @ 68252eb^
 prs:

@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 133
 area: 0.10.x — fix and stabilize
-updated: '2026-12-10'
+created: '2026-09-03'
+updated: '2026-10-26'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   The collection point for small owner-reported fixes that belong to no

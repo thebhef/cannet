@@ -7,7 +7,8 @@ src: history
 kind: Task 126 · completed
 area: Task history
 released: v0.10.0
-updated: '2026-12-10'
+created: '2026-08-26'
+updated: '2026-08-31'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/tasks/0126-test-and-example-cleanup.md @ c30ebd8^
 prs:

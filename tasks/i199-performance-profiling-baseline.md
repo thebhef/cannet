@@ -7,7 +7,8 @@ src: history
 kind: Task 21 · completed
 area: Task history
 released: v0.2.0
-updated: '2026-12-10'
+created: '2026-06-10'
+updated: '2026-07-01'
 found: Reconstructed from the git history of doc-closeout-2 (c09c27c)
 ref: plans/tasks/0021-performance-profiling-baseline.md @ 1b6a182^
 prs:

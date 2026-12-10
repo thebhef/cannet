@@ -6,7 +6,8 @@ sev: un
 src: roadmap
 kind: Task 39
 area: Beyond 0.10.x — feature rework and architecture
-updated: '2026-12-10'
+created: '2026-07-25'
+updated: '2026-07-25'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Staged: pcapng import (CAN linktypes, no model change), step/hold plot
