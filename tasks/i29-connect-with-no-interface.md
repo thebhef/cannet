@@ -14,6 +14,9 @@ prs:
   title: Let a bus explicitly set to no interface connect as unbound
   state: merged
   merged: '2026-10-04'
+- number: 610
+  title: A bus with no binding connects as unbound, like no-interface
+  state: open
 review:
 - date: '2026-12-06'
   kind: acceptance
