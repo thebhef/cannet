@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 //
-// Connect refuses when any project bus carries no interface binding —
-// even a bus that isn't the only one, so a silently-dead bus doesn't
-// slip through a project where some other bus does have a binding.
-// And a new project starts with one bus, named the way the project
-// panel's own Add bus control already names them.
+// A bus with no binding row and a bus set to no interface are one
+// state (ADR 0023): Connect goes ahead for the bound buses and reads
+// the other as unbound, never refusing the whole project for it. And
+// a new project starts with one bus, named the way the project panel's
+// own Add bus control already names them.
 //
-// These drive the real App: the guard lives in `handleConnect`, and
-// the point is that it's actually wired in, not just that the pure
-// function it calls (`unboundBusError`, pinned in `unboundBus.test.ts`)
-// reads right in isolation.
+// These drive the real App: the point is that `handleConnect` and the
+// connection chip actually treat the two alike, not just that the
+// pre-flight guard (`noBusError`, pinned in `noBus.test.ts`) reads
+// right in isolation.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
@@ -174,18 +174,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Connect refuses an unbound bus", () => {
-  it("blocks the whole connect and names the unbound bus, leaving the bound one out of it", async () => {
+describe("Connect succeeds with a bus that has no binding row", () => {
+  it("connects it exactly as a no-interface bus: the bound bus live, the other unbound, 1 / 1", async () => {
+    // Starts with no host connection state at all — the chip must read
+    // "connect", not "disconnect", or the press below would tear a
+    // session down instead of opening one.
+    connectionStatesResult = {};
     openProjectResult = {
-      schema_version: 4,
-      project_id: "p1",
+      schema_version: 7,
+      project_id: "p3",
       layout: { grid: {}, panels: {} },
       elements: [],
       buses: [
         { id: "b1", name: "Chassis" },
         { id: "b2", name: "Body" },
       ],
-      interface_bindings: [{ server: "127.0.0.1:9", interface: "if0", bus_id: "b1" }],
+      interface_bindings: [
+        { server: "127.0.0.1:9", interface: "if0", bus_id: "b1" },
+      ],
       dbcs: [],
       remote_address: null,
       local_virtual_buses: [],
@@ -195,9 +201,6 @@ describe("Connect refuses an unbound bus", () => {
     await act(async () => {
       fireEvent.click(findButton("Open…"));
     });
-    // Chassis carries a binding, so the chip is live — this is the gap
-    // the old all-or-nothing `interfaceBindings.length === 0` guard
-    // missed: Body has no binding at all, and nothing said so.
     await waitFor(() => {
       if (connectionChip().disabled) throw new Error("Connect still disabled");
     });
@@ -207,33 +210,50 @@ describe("Connect refuses an unbound bus", () => {
       fireEvent.click(connectionChip());
     });
 
+    // A bus with no binding row is the no-interface case (ADR 0023,
+    // amended 2026-12-10): it does not refuse the connect, and does not
+    // reach the wire: `connect_remote_server` is called once, for the
+    // bound bus only.
     await waitFor(() => {
-      if (!statusText().includes("Body")) throw new Error("unbound bus not named");
+      const calls = invokeCalls
+        .slice(callsBefore)
+        .filter((c) => c.cmd === "connect_remote_server");
+      if (calls.length === 0) throw new Error("connect_remote_server not called yet");
     });
-    expect(statusText()).not.toContain("Chassis");
     const connectCalls = invokeCalls
       .slice(callsBefore)
       .filter((c) => c.cmd === "connect_remote_server");
-    expect(connectCalls).toHaveLength(0);
+    expect(connectCalls).toHaveLength(1);
+    const bindings = connectCalls[0].args.bindings as Array<{ busId: string }>;
+    expect(bindings.map((b) => b.busId)).toEqual(["b1"]);
 
-    // Every attempt is loud (owner, 2026-08-28): the refusal lands in
-    // the System Messages log too, once per press — the status label
-    // alone cannot show that a second identical refusal happened.
-    const refusalLogs = () =>
-      invokeCalls
-        .slice(callsBefore)
-        .filter(
-          (c) =>
-            c.cmd === "gui_emit_system_log" &&
-            (c.args as { level: string; message: string }).level === "error" &&
-            (c.args as { message: string }).message.includes("Body"),
-        );
-    expect(refusalLogs()).toHaveLength(1);
+    const refusalLogs = invokeCalls
+      .slice(callsBefore)
+      .filter(
+        (c) =>
+          c.cmd === "gui_emit_system_log" &&
+          (c.args as { level: string }).level === "error",
+      );
+    expect(refusalLogs).toHaveLength(0);
+    expect(statusText()).not.toContain("Body");
+
+    // The host settles the bound bus as connected — a real host would
+    // emit this once its own subscribe lands; simulated here the same
+    // way `ProjectPanel.connectionState.dom.test.tsx` drives it.
     await act(async () => {
-      fireEvent.click(connectionChip());
+      const handlers = listeners.get("connection-states-changed") ?? [];
+      for (const h of handlers) {
+        h({ payload: { b1: { kind: "connected", applied: null } } });
+      }
     });
-    expect(refusalLogs()).toHaveLength(2);
-    expect(statusText()).toContain("Body");
+
+    // The chip counts only the bound bus, names the no-interface one
+    // in its tooltip.
+    await waitFor(() => {
+      expect(connectionChip().textContent).toContain("1 / 1");
+    });
+    expect(connectionChip().title).toContain("Body: unbound");
+    expect(connectionChip().title).not.toContain("Chassis: unbound");
   }, 30_000);
 });
 

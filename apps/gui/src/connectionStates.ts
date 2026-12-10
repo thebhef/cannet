@@ -12,7 +12,7 @@ import { invoke } from "./ipc";
 import { formatBitrate } from "./busHardwareConfig";
 import { useHostMirror } from "./useHostMirror";
 import type { StatusChipState } from "./StatusChip";
-import type { Bus, BusConnState, BusConnStates, InterfaceBinding } from "./types";
+import type { Bus, BusConnState, BusConnStates } from "./types";
 
 /// Tauri event the host fires whenever any bus's connection state
 /// moves. Must match `connection_state::CONNECTION_STATES_CHANGED_EVENT`
@@ -90,34 +90,21 @@ export function describeBusConnState(
   }
 }
 
-/// Connect's pre-flight guard: a project needs at least one bus, and
-/// every bus needs an interface binding, before a connect attempt is
-/// worth making. Returns the message to refuse with, or `null` when
-/// every bus is bound.
+/// Connect's pre-flight guard: a project needs at least one bus before
+/// a connect attempt is worth making. Returns the message to refuse
+/// with, or `null`.
 ///
-/// Distinguishes "no buses at all" from "some buses unbound" so the
-/// message names what is actually missing — a bus, not a binding —
-/// rather than reading the same for either cause off an empty
-/// bindings list.
-export function unboundBusError(
-  buses: readonly Bus[],
-  bindings: readonly InterfaceBinding[],
-): string | null {
-  if (buses.length === 0) {
-    return "No buses in the project — add one in the project panel.";
-  }
-  const bound = new Set(bindings.map((b) => b.bus_id));
-  const unbound = buses.filter((bus) => !bound.has(bus.id));
-  if (unbound.length === 0) return null;
-  return (
-    `No interface bound for ${unbound.map((bus) => bus.name).join(", ")} — ` +
-    `bind one in the project panel.`
-  );
+/// A bus with no binding row is not a reason to refuse: it reads as a
+/// bus set to no interface and connects as unbound (ADR 0023). The
+/// message names the missing bus, not a binding.
+export function noBusError(buses: readonly Bus[]): string | null {
+  return buses.length === 0
+    ? "No buses in the project — add one in the project panel."
+    : null;
 }
 
-/// One bus the connection chip counts: a project bus with an
-/// interface binding. Unbound buses are not units — nothing was ever
-/// going to connect them.
+/// One bus the connection chip counts: a project bus with a binding
+/// to a real interface, or (in the `noInterface` list) one without.
 export interface ConnectionUnit {
   id: string;
   name: string;

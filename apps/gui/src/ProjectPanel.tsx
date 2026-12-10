@@ -213,7 +213,12 @@ export function ProjectPanel(props: IDockviewPanelProps) {
     () => [
       ...new Set(
         p.interfaceBindings
-          .filter((b) => !isLocalBinding(b) && localVbusId(b) === null)
+          .filter(
+            (b) =>
+              bindingKind(b) !== "no-interface" &&
+              !isLocalBinding(b) &&
+              localVbusId(b) === null,
+          )
           .map((b) => b.server),
       ),
     ],
@@ -281,9 +286,8 @@ export function ProjectPanel(props: IDockviewPanelProps) {
   // Switch the binding for `bus`. Bindings are keyed by `bus_id` (each
   // project bus has at most one binding), so changing a bus's source
   // is "remove the bus's current binding, then add the new one." The
-  // "— no interface —" pick is not a clear: it writes a `no-interface`
-  // row, the persisted record of a deliberate choice (owner ruling —
-  // distinct from the bus carrying no binding row at all).
+  // "— no interface —" pick writes a `no-interface` row, which means
+  // the same as no row at all (ADR 0023) but records the choice.
   const setBusInterface = useCallback(
     (bus: Bus, pick: ComboPick) => {
       const current = p.interfaceBindings.find((b) => b.bus_id === bus.id);
@@ -377,9 +381,8 @@ export function ProjectPanel(props: IDockviewPanelProps) {
           // The bus row's marker mirrors its single binding's state —
           // at most one binding per bus (ADR 0023), so there is nothing
           // to aggregate. A `no-interface` binding reads the same as
-          // no binding row at all here: the host never opens a
-          // session for either, so both are "unbound" — only the
-          // connect refusal tells them apart.
+          // no binding row at all here: they are one state (ADR 0023),
+          // and the host never opens a session for either.
           const conn = describeBusConnState(
             connStates[bus.id],
             binding != null && bindingKind(binding) !== "no-interface",
