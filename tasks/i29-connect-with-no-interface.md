@@ -7,7 +7,7 @@ src: pending
 kind: Pending close-out · task 148
 area: plans/tasks/pending-closeout
 created: '2026-09-19'
-updated: '2026-12-06'
+updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 prs:
 - number: 494
@@ -98,7 +98,17 @@ others are live.
   old project file keeps behaving as it does until someone picks
   "— no interface —" once.
 
-Settled by the overseer from that ruling, open to reversal:
+**Superseded 2026-12-10** (owner, on finding the feature did not
+work in use): *"There should be no distinct state. Default to
+no-interface so that it just works."* A bus with no binding row reads
+and connects exactly as a `NoInterface` bus; the task-117 refusal of a
+row-less bus is withdrawn. Only a project with no buses at all
+refuses. Why the old split failed in use: a new bus, and every bus in
+an older project, has no row, the combo already shows "— no interface
+—" for it, and Connect refused it — so the connecting state was
+reached only by re-picking the option already shown.
+
+Settled by the overseer from the 2026-09-20 ruling, open to reversal:
 
 - **Only the explicit case connects.** Guard B (a bound interface
   the server does not list) is unchanged; "bound but absent" is not
@@ -141,15 +151,18 @@ backlog entry trimmed, and the tests below.
 - A two-bus project with one bound bus and one `NoInterface` bus
   connects; the bound bus goes live, the other reads "unbound"; the
   chip reads `1 / 1` with the no-interface bus named in its tooltip
-  (`App.unboundBusRefusal.dom.test.tsx` gains the case).
+  (`App.unboundBus.dom.test.tsx` gains the case).
 - A two-bus project with one bound bus and one bus with **no row**
-  is still refused with the 117 message (existing tests stand).
+  connects exactly as the `NoInterface` case does: the bound bus goes
+  live, the other reads "unbound", and the chip reads `1 / 1`
+  (2026-12-10 ruling; replaces "still refused with the 117 message").
+- A `NoInterface` bus raises no server-trust notice.
 - A project whose buses are all `NoInterface` offers no connect
   action, with a detail that says why.
 - A v7 project file without any `NoInterface` binding still parses
   unchanged under the current schema version (additive, ADR 0011 —
-  no bump); `unboundBus.test.ts` covers the three states (bound,
-  no-interface, no row).
+  no bump); `App.unboundBus.dom.test.tsx` connects with a
+  no-interface bus and with a row-less one, alike.
 - ADR 0023 records the kind and the connect rule; `backlog.md`'s
   task-117-review entry is trimmed to the tooltip half.
 
@@ -239,3 +252,21 @@ backlog entry trimmed, and the tests below.
 
 - 2026-12-06 — owner (queue walk): "I haven't seen this one work." Not
   accepted; the queue § 4 entry stays for a hands-on check.
+- 2026-12-10 — owner: "it's not working"; reopened. Cause: a row-less
+  bus showed "— no interface —" yet Connect refused it, so the
+  connecting state needed a re-pick of the shown option. Owner ruled
+  no distinct state (§ Rulings). Also reported: a `NoInterface` bus
+  showed " is not trusted on this machine" — `busServerTrust` did not
+  exempt the kind, so its empty `server` was sent for a trust answer.
+- 2026-12-10 — fixed under the new ruling, tests first (each seen
+  failing): the pre-flight guard is now `noBusError` (refuses only a
+  project with no buses; `noBus.test.ts`, replacing
+  `unboundBus.test.ts`); the chip counts every row-less bus as
+  unbound; Bus health reads a row-less bus "Unbound";
+  `busServerTrust` exempts `no-interface` and the project panel no
+  longer sends its empty address for a trust answer
+  (`BusServerTrust.dom.test.tsx`). `App.unboundBusRefusal.dom.test.tsx`
+  is now `App.unboundBus.dom.test.tsx`: its refusal case became "a
+  row-less bus connects exactly as a no-interface one". ADR 0023
+  amended. Backlog item 82 closed as moot. Full frontend suite green
+  (4085 tests). Not yet seen by the owner in a running build.
