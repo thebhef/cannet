@@ -99,9 +99,12 @@ The kind comes from what each vendor reports:
 ### 2. The first error frames of an episode are rows; the rest are counted
 
 The sidecar forwards the **first N error frames of an episode** as
-trace rows and only counts the rest — the **error-row cap**. N is
-configurable per interface, default **16**, Vector's precedent. The cap
-resets when the episode closes, so every blast gets its first N rows.
+trace rows and only counts the rest — the **error-frame cap**. N is
+set per session, on its `Subscribe` (`max_error_frames_per_episode`),
+default **16**, Vector's precedent: sessions sharing an interface each
+get their own first N of the same episode, which is counted once. A
+repeat `Subscribe` changes it. The cap resets when the episode closes,
+so every blast gets its first N rows.
 
 On the host each episode is a `busError` timeline event — the
 host-derived kind [ADR 0035](0035-timeline-event-model.md) already

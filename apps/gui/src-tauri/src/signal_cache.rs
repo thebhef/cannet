@@ -12044,7 +12044,7 @@ mod tests {
     #[test]
     fn the_error_frames_in_the_trace_never_fill_a_bus_error_series() {
         // The capture holds only the first few error frames of each
-        // episode (ADR 0060's error-row cap), so counting the rows would
+        // episode (ADR 0060's error-frame cap), so counting the rows would
         // undercount every fault: the reports fill the series, and a
         // serve over a trace full of error frames adds nothing — and
         // owes nothing, so it is complete at once.

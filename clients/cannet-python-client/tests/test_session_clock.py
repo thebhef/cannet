@@ -103,7 +103,9 @@ def test_a_peer_that_never_answers_probes_delivers_raw_timestamps_without_blocki
     address, raw_timestamp_ns = silent_clock_server
     target = trust.resolve(address, servers={})
 
-    session = Session(target, "fake:0")
+    # The fake serves `Session` alone, so the allocation is stated
+    # rather than read from a listing it does not have.
+    session = Session(target, "fake:0", allocates=False)
     try:
         start = time.monotonic()
         message = None

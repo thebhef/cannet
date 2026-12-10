@@ -119,22 +119,23 @@ The sidecar implements the **hardware-server wire model** described in
 - A physical channel is **opened once and shared** across every
   subscribed session. A reference count on `Subscribe` /
   `Unsubscribe` drives start / stop; the first subscriber opens the
-  python-can `Bus`, the last unsubscriber closes it.
+  python-can `Bus`, the last unsubscriber closes it. A repeat
+  `Subscribe` from a session that already holds the interface only
+  replaces its `max_error_frames_per_episode` (see *Bus faults*).
 - Multi-client is the python-can backend's native behaviour:
   multiple sessions can subscribe to the same interface
   concurrently; rx fans out to every subscriber, and any subscriber
   can tx.
 - `Body::ConfigureBus { interface_id, speed_bps,
-  fd_data_speed_bps?, fd_enabled, error_row_cap? }` updates the
-  interface's open config. If the interface is currently open **and**
-  the open-configuration fields (bitrate, FD, listen-only) actually
-  change, the underlying bus is closed and reopened with the new
-  config; a `ConfigureBus` that leaves them unchanged — e.g. one that
-  only carries a new `error_row_cap` — applies without reopening a
+  fd_data_speed_bps?, fd_enabled }` updates the interface's open
+  config. If the interface is currently open **and** the
+  open-configuration fields (bitrate, FD, listen-only) actually change,
+  the underlying bus is closed and reopened with the new config; a
+  `ConfigureBus` that leaves them unchanged applies without reopening a
   live bus (ADR 0060). Conflict semantics under concurrent clients are
   deliberately whatever python-can does (ADR 0022 § Known unknowns).
-  `error_row_cap` sets the error-row cap (see *Bus faults*); unset is
-  the default, 16.
+- Every `Error` names the interface it concerns (`interface_id`) and
+  echoes the `request_id` of the envelope it answers.
 - `Body::InterfaceState { interface_id, state, tec, rec,
   rx_overruns?, as_of_ns }` is pushed: a snapshot on each `Subscribe`,
   a fresh push whenever any of them changes, and a heartbeat every
@@ -258,11 +259,12 @@ as a row per error frame or an envelope per refused send
   `handle_canfd_event` hook and classified by `errorCode`. Vector
   classic and Kvaser report no kind, so their errors count as
   `unknown`, with the counters the state poll reads.
-- **Error-row cap.** Only the first N error frames of each episode go
-  on to the host as trace rows; the rest are counted. N is per
-  interface, `ConfigureBus.error_row_cap`, default 16 (Vector's NACK
-  error-frame filter keeps the same number). A new cap applies from the
-  next episode, and every episode gets its own first N.
+- **Error-frame cap.** Only the first N error frames of each episode go
+  on to a session as frames; the rest are counted. N is per session,
+  `Subscribe.max_error_frames_per_episode`, default 16 (Vector's NACK
+  error-frame filter keeps the same number), so sessions sharing an
+  interface do not change each other's. A new cap applies at once, and
+  every episode gets its own first N.
 - **Two lanes per session, control first.** A session's stream is a
   **control lane** — `InterfaceState`, `BusErrorEpisode`, `TxRefusals`,
   `FramesDropped`, `ClockReply`, `Log`, `Error` — bounded by key, latest

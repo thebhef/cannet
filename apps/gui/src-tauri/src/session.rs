@@ -24,7 +24,7 @@ use cannet_client::{
 use cannet_core::CanFrameSource;
 
 use crate::app_state::AppState;
-use crate::bus_error_episodes::{EpisodeBuilder, DEFAULT_ERROR_ROW_CAP};
+use crate::bus_error_episodes::EpisodeBuilder;
 use crate::capture::{restamp_scratch_for_capture, ImportProgress};
 use crate::connect_flow::{self, Attempt, Outcome};
 use crate::connection_state::{self, AppliedBusConfig, BusConnState};
@@ -123,10 +123,11 @@ pub(crate) struct RemotePeer {
     pub(crate) dropped_frames: FramesDropped,
     /// The worker's frame read count and frame-channel depth.
     pub(crate) ingest: IngestStats,
-    /// `(interface, the binding's pinned configuration)` per subscribed
-    /// interface — what [`apply_error_row_cap`] resends a new cap with,
-    /// so a cap change never moves anything else.
-    pub(crate) configs: Vec<(String, Option<PreSubscribeConfig>)>,
+    /// Every channel this session subscribed — where
+    /// [`apply_max_error_frames_per_episode`] sends a new cap. A
+    /// factory is not among them: a repeat `Subscribe` to one would
+    /// allocate another participant, and a virtual bus has no cap.
+    pub(crate) interfaces: Vec<String>,
 }
 
 /// Backend-specific transmit machinery for a [`RemoteSession`].
@@ -323,8 +324,8 @@ pub struct InterfaceBusBinding {
 
 /// The configuration a binding pins — its bus speed and FD mode — or
 /// `None` if neither is pinned (the project hasn't configured this bus,
-/// so the sidecar uses its driver default). The error-row cap is not a
-/// binding's to pin; [`presubscribe_config_from`] adds it.
+/// so the sidecar uses its driver default) and no `ConfigureBus` is
+/// sent at all.
 fn pinned_config(b: &InterfaceBusBinding) -> Option<PreSubscribeConfig> {
     if b.speed_bps.is_none() && b.fd.is_none() {
         return None;
@@ -333,33 +334,60 @@ fn pinned_config(b: &InterfaceBusBinding) -> Option<PreSubscribeConfig> {
         speed_bps: u64::from(b.speed_bps.unwrap_or(0)),
         fd_enabled: b.fd.unwrap_or(false),
         fd_data_speed_bps: u64::from(b.fd_data_speed_bps.unwrap_or(0)),
-        error_row_cap: None,
     })
 }
 
-/// The `ConfigureBus` the host sends ahead of `b`'s subscribe: its
-/// pinned configuration with `error_row_cap` (the app setting, ADR 0060
-/// rule 2), or `None` when nothing is pinned and the cap is the server's
-/// own default — then nothing need be sent at all. An unpinned bus with
-/// a cap of its own is sent the cap with an unset speed (`0`), which the
-/// server reads as its driver default.
-fn presubscribe_config_from(
+/// The subscription for binding `b` to the listed `interface` on
+/// `channel`: a factory subscription when the server lists it as one,
+/// its pinned configuration as the `ConfigureBus` ahead of it, if any,
+/// and `cap` (the app setting, ADR 0060) as its error-frame cap.
+fn subscription_for(
     b: &InterfaceBusBinding,
-    error_row_cap: u32,
-) -> Option<PreSubscribeConfig> {
-    let pinned = pinned_config(b);
-    if pinned.is_none() && error_row_cap == DEFAULT_ERROR_ROW_CAP {
-        return None;
+    interface: &cannet_client::Interface,
+    channel: u8,
+    cap: u32,
+) -> Subscription {
+    let sub =
+        Subscription::for_interface(interface, channel).with_max_error_frames_per_episode(cap);
+    match pinned_config(b) {
+        Some(cfg) => sub.with_config(cfg),
+        None => sub,
     }
-    Some(PreSubscribeConfig {
-        error_row_cap: Some(error_row_cap),
-        ..pinned.unwrap_or(PreSubscribeConfig {
-            speed_bps: 0,
-            fd_enabled: false,
-            fd_data_speed_bps: 0,
-            error_row_cap: None,
+}
+
+/// The subscriptions for a server's `bindings`, against what it lists
+/// in `interfaces`. Channels are 0..N over the binding list — distinct
+/// per session, not globally unique; a binding the server does not
+/// list is skipped (its bus is reported separately). Every subscribe
+/// carries the error-frame cap setting.
+fn plan_subscriptions(
+    bindings: &[InterfaceBusBinding],
+    interfaces: &[cannet_client::Interface],
+) -> Vec<Subscription> {
+    let cap = crate::settings::max_error_frames_per_episode();
+    bindings
+        .iter()
+        .enumerate()
+        .filter_map(|(i, b)| {
+            let listed = interfaces.iter().find(|iface| iface.id == b.interface)?;
+            Some(subscription_for(
+                b,
+                listed,
+                u8::try_from(i).unwrap_or(u8::MAX),
+                cap,
+            ))
         })
-    })
+        .collect()
+}
+
+/// Where each subscribed channel transmits: the id the server resolved
+/// the subscription to — a factory's allocated participant, otherwise
+/// the interface itself.
+fn transmit_ids(resolved: &[cannet_client::ResolvedSubscription]) -> Vec<(u8, String)> {
+    resolved
+        .iter()
+        .map(|s| (s.channel, s.effective_id().to_string()))
+        .collect()
 }
 
 /// A process-unique number for a newly connected session
@@ -369,18 +397,17 @@ pub(crate) fn next_session_id() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// Send `cap` as the error-row cap to every interface of every open
-/// remote session (ADR 0060 rule 2) — a `ConfigureBus` carrying the
-/// interface's pinned configuration unchanged, which the server applies
-/// as a cap change without reopening the bus. Returns how many
-/// interfaces it is being sent to.
+/// Send `cap` as the error-frame cap to every interface of every open
+/// remote session (ADR 0060) — a repeat `Subscribe`, which changes
+/// nothing else about the subscription. Returns how many interfaces it
+/// is being sent to.
 ///
-/// The sends run on a thread of their own: a `ConfigureBus` waits for
-/// room in the session's request channel, and a settings save must not
+/// The sends run on a thread of their own: a send waits for room in the
+/// session's request channel, and a settings save must not
 /// wait on a session whose far end has stopped draining (ADR 0048). The
 /// session map is not held while sending.
-pub(crate) fn apply_error_row_cap(state: &AppState, cap: u32) -> usize {
-    let targets: Vec<(SessionTransmitter, String, Option<PreSubscribeConfig>)> = state
+pub(crate) fn apply_max_error_frames_per_episode(state: &AppState, cap: u32) -> usize {
+    let targets: Vec<(SessionTransmitter, String)> = state
         .remote_sessions()
         .values()
         .filter_map(|s| match (&s.tx, s.peer.as_ref()) {
@@ -388,32 +415,20 @@ pub(crate) fn apply_error_row_cap(state: &AppState, cap: u32) -> usize {
             _ => None,
         })
         .flat_map(|(t, peer)| {
-            peer.configs
+            peer.interfaces
                 .iter()
-                .map(move |(iface, cfg)| (t.clone(), iface.clone(), *cfg))
+                .map(move |iface| (t.clone(), iface.clone()))
         })
         .collect();
     let count = targets.len();
     if count > 0 {
         let _ = std::thread::Builder::new()
-            .name("cannet-error-row-cap".into())
+            .name("cannet-error-frame-cap".into())
             .spawn(move || {
-                for (t, iface, cfg) in targets {
-                    let cfg = cfg.unwrap_or(PreSubscribeConfig {
-                        speed_bps: 0,
-                        fd_enabled: false,
-                        fd_data_speed_bps: 0,
-                        error_row_cap: None,
-                    });
+                for (t, iface) in targets {
                     // A session that has closed meanwhile has nothing
                     // left to configure.
-                    let _ = t.configure_bus(
-                        &iface,
-                        cfg.speed_bps,
-                        cfg.fd_enabled,
-                        cfg.fd_data_speed_bps,
-                        Some(cap),
-                    );
+                    let _ = t.set_max_error_frames_per_episode(&iface, Some(cap));
                 }
             });
     }
@@ -423,7 +438,7 @@ pub(crate) fn apply_error_row_cap(state: &AppState, cap: u32) -> usize {
 /// What the host will actually put on the wire for `b`, as the UI
 /// reports it back on the bus row.
 ///
-/// This is the same decision [`presubscribe_config_from`] makes, read
+/// This is the same decision [`subscription_for`] makes, read
 /// out rather than sent — so the row can only ever echo what was
 /// really sent. The two normalisations the user can't see from the
 /// input fields are both encoded here: nothing pinned means **no**
@@ -648,27 +663,10 @@ pub(crate) async fn connect_remote_server(
         }),
     );
 
-    // Channels are 0..N over the binding list — distinct per session,
-    // not globally unique. When the binding carries an explicit bus
-    // speed / FD mode, attach it so the worker emits a `ConfigureBus`
-    // ahead of the corresponding `Subscribe` and the controller opens
-    // at the right rate from the start.
-    let subscriptions: Vec<Subscription> = binding_lookup
-        .iter()
-        .enumerate()
-        .filter_map(|(i, b)| {
-            if !exposed.contains(&b.interface) {
-                return None;
-            }
-            let sub = Subscription::new(b.interface.clone(), u8::try_from(i).unwrap_or(u8::MAX));
-            Some(
-                match presubscribe_config_from(b, crate::settings::error_row_cap()) {
-                    Some(cfg) => sub.with_config(cfg),
-                    None => sub,
-                },
-            )
-        })
-        .collect();
+    // When the binding carries an explicit bus speed / FD mode, its
+    // subscription carries a `ConfigureBus` ahead of the `Subscribe`,
+    // so the controller opens at the right rate from the start.
+    let subscriptions = plan_subscriptions(&binding_lookup, &interfaces);
 
     if subscriptions.is_empty() {
         return Err(format!("no bound interface matches what {address} exposes"));
@@ -707,6 +705,7 @@ pub(crate) async fn connect_remote_server(
         }
     };
 
+    let channel_to_interface = transmit_ids(source.subscriptions());
     let (handle, receiver, transmitter) = source.into_parts();
     let clock = receiver.clock().clone();
     let controllers = receiver.controllers().clone();
@@ -717,14 +716,10 @@ pub(crate) async fn connect_remote_server(
         tx_refusals: receiver.tx_refusals().clone(),
         dropped_frames: receiver.dropped_frames().clone(),
         ingest: receiver.ingest().clone(),
-        configs: subscriptions
+        interfaces: subscriptions
             .iter()
-            .filter_map(|sub| {
-                binding_lookup
-                    .iter()
-                    .find(|b| b.interface == sub.interface_id)
-                    .map(|b| (sub.interface_id.clone(), pinned_config(b)))
-            })
+            .filter(|sub| !sub.allocates)
+            .map(|sub| sub.interface_id.clone())
             .collect(),
     };
     let stop = Arc::new(AtomicBool::new(false));
@@ -767,10 +762,7 @@ pub(crate) async fn connect_remote_server(
         RemoteSession {
             handle: Some(handle),
             tx: SessionTx::Remote(transmitter),
-            channel_to_interface: subscriptions
-                .iter()
-                .map(|s| (s.channel, s.interface_id.clone()))
-                .collect(),
+            channel_to_interface,
             channel_to_bus,
             stop: Arc::clone(&stop),
             clock: Some(clock),
@@ -1150,7 +1142,7 @@ where
     // first N of each episode are rows, the rest only counted, and every
     // episode is reported through the same path the live ones take.
     let mut import_fold =
-        replay_origin.then(|| EpisodeBuilder::new(crate::settings::error_row_cap()));
+        replay_origin.then(|| EpisodeBuilder::new(crate::settings::max_error_frames_per_episode()));
     let finish_fold = |fold: Option<EpisodeBuilder>| {
         if let Some(fold) = fold {
             finish_import_fold(&state, health.as_deref(), fold);
@@ -1197,7 +1189,7 @@ where
                 }
                 if let Some(fold) = import_fold.as_mut() {
                     if !import_keeps_row(&state, health.as_deref(), fold, &raw) {
-                        continue; // past the error-row cap: counted, not a row
+                        continue; // past the error-frame cap: counted, not a row
                     }
                 }
                 // Ingest-time verification (ADR 0027): ids with a
@@ -1457,14 +1449,24 @@ mod connect_outcome_tests {
         assert!(unavailable.is_empty());
     }
 
+    fn listed_channel(id: &str) -> cannet_client::Interface {
+        cannet_wire::proto::Interface {
+            id: id.into(),
+            role: cannet_wire::proto::InterfaceRole::Channel.into(),
+            ..cannet_wire::proto::Interface::default()
+        }
+        .into()
+    }
+
     #[test]
     fn an_unpinned_bus_reports_that_nothing_was_sent() {
-        // Neither speed nor FD pinned, and the error-row cap at the
-        // server's own default => `presubscribe_config_from` is `None`
-        // => no `ConfigureBus` on the wire at all. The row must say
-        // "driver default", not echo the placeholder the input showed.
+        // Neither speed nor FD pinned => no `ConfigureBus` on the wire
+        // at all. The row must say "driver default", not echo the
+        // placeholder the input showed.
         let b = binding("a", "b1");
-        assert!(presubscribe_config_from(&b, DEFAULT_ERROR_ROW_CAP).is_none());
+        assert!(subscription_for(&b, &listed_channel("a"), 0, 16)
+            .config
+            .is_none());
         assert_eq!(
             applied_config_from(&b),
             AppliedBusConfig {
@@ -1476,31 +1478,25 @@ mod connect_outcome_tests {
     }
 
     #[test]
-    fn a_cap_of_its_own_is_sent_to_an_unpinned_bus_without_pinning_anything() {
-        // ADR 0060 rule 2: the cap rides `ConfigureBus`. An unpinned bus
-        // with a non-default cap is sent the cap and an unset (0) speed,
-        // which the server reads as its driver default — and the row
-        // still says "driver default", because nothing about the wire
-        // timing was sent.
+    fn every_subscribe_carries_the_error_frame_cap_and_pins_nothing() {
+        // ADR 0060: the cap rides `Subscribe`, per session. An unpinned
+        // bus still sends no `ConfigureBus`, so the row still says
+        // "driver default".
         let b = binding("a", "b1");
-        let cfg = presubscribe_config_from(&b, 4).expect("the cap must reach the server");
-        assert_eq!(
-            (
-                cfg.speed_bps,
-                cfg.fd_enabled,
-                cfg.fd_data_speed_bps,
-                cfg.error_row_cap
-            ),
-            (0, false, 0, Some(4)),
-        );
+        let sub = subscription_for(&b, &listed_channel("a"), 0, 4);
+        assert_eq!(sub.max_error_frames_per_episode, Some(4));
+        assert!(sub.config.is_none());
         assert_eq!(applied_config_from(&b).speed_bps, None);
         // A pinned bus carries its pins and the cap together.
         let mut pinned = binding("a", "b1");
         pinned.speed_bps = Some(250_000);
-        let cfg = presubscribe_config_from(&pinned, DEFAULT_ERROR_ROW_CAP).unwrap();
+        let sub = subscription_for(&pinned, &listed_channel("a"), 0, 16);
         assert_eq!(
-            (cfg.speed_bps, cfg.error_row_cap),
-            (250_000, Some(DEFAULT_ERROR_ROW_CAP))
+            (
+                sub.config.map(|c| c.speed_bps),
+                sub.max_error_frames_per_episode
+            ),
+            (Some(250_000), Some(16))
         );
     }
 
@@ -1541,7 +1537,7 @@ mod connect_outcome_tests {
 
     #[test]
     fn an_fd_only_bus_reports_the_zero_nominal_it_actually_sends() {
-        // FD pinned but no bitrate: `presubscribe_config_from` sends
+        // FD pinned but no bitrate: `subscription_for` sends
         // `speed_bps: 0`, which the sidecar reads as "unset". The echo
         // reports the 0 rather than pretending a rate was chosen.
         let mut b = binding("a", "b1");
@@ -1554,5 +1550,92 @@ mod connect_outcome_tests {
                 fd_data_speed_bps: Some(0),
             },
         );
+    }
+
+    #[test]
+    fn a_binding_to_a_debug_vbus_factory_exchanges_frames_both_ways() {
+        use cannet_core::{CanFrame, CanId, Direction};
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (addr_tx, addr_rx) = tokio::sync::oneshot::channel();
+        runtime.spawn(cannet_server::serve_virtual_bus_ephemeral(
+            cannet_core::BusConfig::classic_500k(),
+            addr_tx,
+        ));
+        let config =
+            cannet_client::ConnectConfig::plaintext(runtime.block_on(addr_rx).unwrap().to_string());
+
+        // The project side: one bus bound to the factory, planned from
+        // what the server lists, exactly as a connect does.
+        let interfaces = runtime
+            .block_on(cannet_client::list_interfaces(&config))
+            .unwrap();
+        let bindings = vec![binding(cannet_server::VIRTUAL_BUS_FACTORY_ID, "body")];
+        let ours = cannet_client::connect_and_subscribe(
+            &config,
+            plan_subscriptions(&bindings, &interfaces),
+        )
+        .unwrap();
+        let transmit_to = transmit_ids(ours.subscriptions());
+        // The other node on the bus.
+        let peer = cannet_client::connect_and_subscribe(
+            &config,
+            vec![Subscription::factory(
+                cannet_server::VIRTUAL_BUS_FACTORY_ID,
+                0,
+            )],
+        )
+        .unwrap();
+        let peer_id = peer.subscriptions()[0].effective_id().to_string();
+        let (_ours_handle, ours_rx, ours_tx) = ours.into_parts();
+        let (_peer_handle, peer_rx, peer_tx) = peer.into_parts();
+        // A frame that never arrives must fail the test, not hang it.
+        let forward = |mut source: cannet_client::FrameReceiver| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                while let Ok(Some(f)) = source.next_frame() {
+                    if tx.send(f).is_err() {
+                        return;
+                    }
+                }
+            });
+            move || {
+                rx.recv_timeout(std::time::Duration::from_secs(5))
+                    .expect("no frame within 5 s")
+            }
+        };
+        let ours_next = forward(ours_rx);
+        let peer_next = forward(peer_rx);
+        let frame = |id: u32| {
+            CanFrame::classic(
+                0,
+                0,
+                CanId::standard(id).unwrap(),
+                Direction::Tx,
+                vec![1, 2],
+            )
+            .unwrap()
+        };
+
+        // Project → peer, on the participant the factory allocated.
+        let (channel, id) = &transmit_to[0];
+        assert_eq!(*channel, 0);
+        ours_tx.transmit(id, &frame(0x123)).unwrap();
+        let heard = peer_next();
+        assert_eq!(heard.id.raw(), 0x123);
+
+        // Peer → project, delivered on the bus's channel.
+        peer_tx.transmit(&peer_id, &frame(0x456)).unwrap();
+        let received = loop {
+            let f = ours_next();
+            // Our own transmit comes back as its echo first.
+            if f.direction == Direction::Rx {
+                break f;
+            }
+        };
+        assert_eq!(received.id.raw(), 0x456);
+        assert_eq!(received.channel, 0);
     }
 }

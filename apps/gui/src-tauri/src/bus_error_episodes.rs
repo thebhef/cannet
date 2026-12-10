@@ -15,7 +15,7 @@
 //! and latest error, its counts by kind and direction, the error counters
 //! — while it is open and once more when it closes (ADR 0060 rule 1).
 //! Only the first few error frames of each become trace rows (the
-//! error-row cap, rule 2), so the rows cannot be counted for the total;
+//! error-frame cap, rule 2), so the rows cannot be counted for the total;
 //! the reports are. `BusErrorReports` folds them per bus: each report
 //! contributes the bus's running error total at its first and last error
 //! to the bus's **error series** in the signal cache, which therefore
@@ -294,10 +294,10 @@ pub(crate) fn fit_window(
 /// builder restates so a file reads as the live session did.
 pub(crate) const EPISODE_CLOSE_AFTER_NS: u64 = 1_000_000_000;
 
-/// The error-row cap's default: how many error frames of each episode
+/// The error-frame cap's default: how many error frames of each episode
 /// become trace rows when nobody has said otherwise (ADR 0060 rule 2,
 /// Vector's precedent).
-pub(crate) const DEFAULT_ERROR_ROW_CAP: u32 = 16;
+pub(crate) const DEFAULT_MAX_ERROR_FRAMES_PER_EPISODE: u32 = 16;
 
 /// A kind of error frame, as ADR 0060 rule 1 names them. Ordered as the
 /// rule lists them, which is also the tie-break when two kinds count the

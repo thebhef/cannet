@@ -8,7 +8,7 @@
 //! throughput readouts share, both sampled and pruned the same way.
 //!
 //! **Error frames are not throughput.** The few error frames of each
-//! bus-error episode that are kept as rows (ADR 0060's error-row cap) are
+//! bus-error episode that are kept as rows (ADR 0060's error-frame cap) are
 //! left out of every [`RateTrack`] — frames/s, the per-bus and
 //! per-direction figures, and the bit-time windows bus load reads — so a
 //! disconnected bus reads its true data rate, which is none

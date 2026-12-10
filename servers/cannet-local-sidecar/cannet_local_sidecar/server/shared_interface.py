@@ -10,8 +10,9 @@ subscribe is applied at the next open.
 
 The bus-fault model is ADR 0060's. The receive pump folds every error
 frame into the interface's bus-error episode
-(:class:`~.episodes.EpisodeAccumulator`) and forwards only the first N
-of each episode as rows. The state pump reads the controller every
+(:class:`~.episodes.EpisodeAccumulator`), and each subscriber receives
+only the error frames of each episode its own
+``Subscribe.max_error_frames_per_episode`` admits. The state pump reads the controller every
 :data:`_STATE_POLL_INTERVAL_S`, publishes ``InterfaceState`` on change
 and at least every :data:`_STATE_HEARTBEAT_S`, republishes an open
 episode, and recovers the channel: a bus-off reset and a silent-queue
@@ -34,7 +35,7 @@ from cannet_python_wire import frame_to_proto
 from cannet_python_wire._proto import cannet_pb2 as pb
 
 from .. import driver as drv
-from .episodes import EpisodeAccumulator
+from .episodes import EpisodeAccumulator, admits
 from .helpers import (
     _interface_state,
     _log_envelope,
@@ -177,6 +178,9 @@ class _SharedInterface:
         # We keep it as a list (not a set) so iteration order is
         # deterministic for tests.
         self._outboxes: list[SessionOutbox] = []
+        # Each subscriber's ``Subscribe.max_error_frames_per_episode``
+        # (``None``: the default), guarded like ``_outboxes``.
+        self._error_frame_caps: dict[SessionOutbox, int | None] = {}
         # This interface's bus-error episodes (ADR 0060 rules 1-2). Kept
         # across reopens: a reset or flush mid-fault is the same blast.
         self._episodes = EpisodeAccumulator(channel_id)
@@ -194,7 +198,10 @@ class _SharedInterface:
         # microsecond-apart timestamps. Doing protobuf encoding and
         # outbox fan-out on a separate thread is what keeps the reader
         # in its tight recv loop.
-        self._rx_queue: queue.Queue[drv.Frame] = queue.Queue()
+        # Each frame travels with its number within its bus-error
+        # episode (0 for a frame that is not an error frame), which the
+        # packager checks against each subscriber's cap.
+        self._rx_queue: queue.Queue[tuple[drv.Frame, int]] = queue.Queue()
         # Last-pushed state, used by the state pump to decide whether
         # to emit a fresh ``InterfaceState`` envelope.
         self._last_state: pb.ControllerState.V = pb.CONTROLLER_STATE_ACTIVE
@@ -300,13 +307,12 @@ class _SharedInterface:
     def channel_id(self) -> str:
         return self._channel_id
 
-    def set_error_row_cap(self, cap: int | None) -> None:
-        """The error-row cap for this interface's next episodes (ADR 0060
-        rule 2); ``None`` is the default. An open episode keeps its own."""
-        self._episodes.set_cap(cap)
-
-    def attach(self, outbox: SessionOutbox) -> None:
-        """Register ``outbox`` as a subscriber.
+    def attach(
+        self, outbox: SessionOutbox, max_error_frames: int | None = None
+    ) -> None:
+        """Register ``outbox`` as a subscriber that receives the first
+        ``max_error_frames`` error frames of each bus-error episode
+        (``None``: the default).
 
         Opens the underlying channel on the first attach. Pushes the
         current :class:`InterfaceState` snapshot to ``outbox`` so
@@ -315,10 +321,16 @@ class _SharedInterface:
         ``OSError`` for open failures) on the *first* attach; later
         attaches reuse the already-open channel -- or, while a failed
         reopen is being retried, join the retry rather than open again.
+
+        Attaching an outbox that is already a subscriber (a repeat
+        ``Subscribe``) only replaces its cap.
         """
         with self._open_lock, self._lock:
-            if outbox not in self._outboxes:
-                self._outboxes.append(outbox)
+            already = outbox in self._outboxes
+            self._error_frame_caps[outbox] = max_error_frames
+            if already:
+                return
+            self._outboxes.append(outbox)
             if self._channel is None and self._reopen_error is None:
                 self._open_locked()
             snapshot_state = self._last_state
@@ -348,6 +360,7 @@ class _SharedInterface:
                 self._outboxes.remove(outbox)
             except ValueError:
                 pass
+            self._error_frame_caps.pop(outbox, None)
             if self._outboxes:
                 return False
             self._close_locked()
@@ -465,10 +478,9 @@ class _SharedInterface:
         reopened with the new config — the rx pump rolls over to the
         new channel on its next loop iteration — but only when
         ``new_config`` actually differs from the live one. A
-        ``ConfigureBus`` that changes nothing on the open side (the
-        error-row cap travels separately, via
-        :meth:`set_error_row_cap`) is a no-op here, so a cap-only
-        change does not drop and re-initialise a live bus (ADR 0060).
+        ``ConfigureBus`` that changes nothing on the open side is a
+        no-op here, so a repeated configuration does not drop and
+        re-initialise a live bus (ADR 0060).
         The old channel is closed before the new one is opened (see
         :meth:`_replace_channel`), so if the open fails the interface is
         left with no channel: a ``LogMessage`` goes to every subscriber,
@@ -661,6 +673,16 @@ class _SharedInterface:
         with self._lock:
             return list(self._outboxes)
 
+    def _subscriber_caps(self) -> list[tuple[SessionOutbox, int | None]]:
+        with self._lock:
+            return [(ob, self._error_frame_caps.get(ob)) for ob in self._outboxes]
+
+    def _any_subscriber_admits(self, ordinal: int) -> bool:
+        with self._lock:
+            return any(
+                admits(ordinal, self._error_frame_caps.get(ob)) for ob in self._outboxes
+            )
+
     def _broadcast_error(self, level: pb.LogLevel.V, message: str) -> None:
         """Fan a ``LogMessage`` envelope out to every subscribed outbox.
 
@@ -674,11 +696,11 @@ class _SharedInterface:
 
     def _note_error_frame(
         self, ch: drv.OpenChannel, frame: drv.Frame, now_s: float
-    ) -> bool:
+    ) -> int:
         """Fold an error frame into the interface's bus-error episode
         (ADR 0060 rule 1) and publish what that opens or closes. Returns
-        whether the frame is one of the episode's first-N rows (rule 2);
-        the rest are counted and not forwarded.
+        the frame's 1-based number within its episode (0 when it is not
+        counted), which decides which subscribers receive it.
 
         The driver says what it can about the frame through its optional
         ``classify_error``; one that does not, or fails to, has the frame
@@ -693,9 +715,9 @@ class _SharedInterface:
             except Exception:
                 _logger.debug("one frame, not the pump", exc_info=True)
                 err = drv.BusError()
-        row, reports = self._episodes.on_error(err, frame.timestamp_ns, now_s)
+        ordinal, reports = self._episodes.on_error(err, frame.timestamp_ns, now_s)
         self._publish_episodes(reports)
-        return row
+        return ordinal
 
     def _publish_episodes(self, reports: list[pb.BusErrorEpisode]) -> None:
         if not reports:
@@ -713,8 +735,8 @@ class _SharedInterface:
         batching, and outbox fan-out happen on the packer thread.
 
         Error frames are the exception to "push every frame": each is
-        folded into the interface's bus-error episode here, and only the
-        episode's first N go on to the packer as rows (ADR 0060)."""
+        folded into the interface's bus-error episode here, and goes on
+        to the packer only if some subscriber's cap admits it (ADR 0060)."""
         cid = self._channel_id
         read = 0
         read_total = 0
@@ -782,15 +804,16 @@ class _SharedInterface:
                     read_total += 1
                     if frame.kind == drv.FrameKind.ERROR:
                         errors += 1
-                        if self._note_error_frame(ch, frame, now_s):
-                            self._rx_queue.put(frame)
+                        ordinal = self._note_error_frame(ch, frame, now_s)
+                        if self._any_subscriber_admits(ordinal):
+                            self._rx_queue.put((frame, ordinal))
                     else:
                         if not frame.is_rx:
                             echoes += 1
                         self._publish_episodes(
                             self._episodes.on_frame(frame.timestamp_ns)
                         )
-                        self._rx_queue.put(frame)
+                        self._rx_queue.put((frame, 0))
                 # Periodic stats. Checked every loop iteration (recv
                 # times out every 0.25 s), not only on frame arrival, so
                 # tx stats still emit on a bus that is transmitting but
@@ -883,9 +906,9 @@ class _SharedInterface:
                     first = self._rx_queue.get(timeout=0.25)
                 except queue.Empty:
                     continue
-                batch_frames = [_encode(first)]
+                batch = [first]
                 deadline = time.monotonic_ns() + _BATCH_FLUSH_NS
-                while len(batch_frames) < _BATCH_MAX_FRAMES:
+                while len(batch) < _BATCH_MAX_FRAMES:
                     if self._stop.is_set():
                         break
                     remaining_ns = deadline - time.monotonic_ns()
@@ -895,15 +918,30 @@ class _SharedInterface:
                         nxt = self._rx_queue.get(timeout=remaining_ns / 1_000_000_000)
                     except queue.Empty:
                         break
-                    batch_frames.append(_encode(nxt))
-                batch_frames = [f for f in batch_frames if f is not None]
-                if not batch_frames:
-                    continue
-                env = pb.Envelope(
-                    frame_batch=pb.FrameBatch(interface_id=cid, frames=batch_frames)
-                )
-                for ob in self._outbox_snapshot():
-                    ob.put(env)
+                    batch.append(nxt)
+                encoded = [
+                    (proto, ordinal)
+                    for proto, ordinal in ((_encode(f), o) for f, o in batch)
+                    if proto is not None
+                ]
+                # One envelope per distinct cap among the subscribers:
+                # each gets the error frames its own cap admits.
+                by_cap: dict[int | None, pb.Envelope | None] = {}
+                for ob, cap in self._subscriber_caps():
+                    if cap not in by_cap:
+                        frames = [p for p, o in encoded if o == 0 or admits(o, cap)]
+                        by_cap[cap] = (
+                            pb.Envelope(
+                                frame_batch=pb.FrameBatch(
+                                    interface_id=cid, frames=frames
+                                )
+                            )
+                            if frames
+                            else None
+                        )
+                    env = by_cap[cap]
+                    if env is not None:
+                        ob.put(env)
         # thread must survive the process; logged and reported
         except Exception as e:
             _logger.exception("pack pump for %s crashed", cid)
@@ -1387,15 +1425,16 @@ class _InterfaceRegistry:
         self._lock = threading.Lock()
         self._interfaces: dict[str, _SharedInterface] = {}
         self._configs: dict[str, drv.OpenConfig] = {}
-        # Error-row caps from `ConfigureBus` (ADR 0060 rule 2), kept like
-        # the configs so a cap that arrives before the open applies to it.
-        self._caps: dict[str, int | None] = {}
 
     def subscribe(
         self,
         channel_id: str,
         outbox: SessionOutbox,
+        max_error_frames: int | None = None,
     ) -> _SharedInterface:
+        """Attach ``outbox`` to ``channel_id``, opening it on the first
+        subscriber. A repeat subscribe by the same outbox only replaces
+        its error-frame cap (see :meth:`_SharedInterface.attach`)."""
         with self._lock:
             shared = self._interfaces.get(channel_id)
             new = shared is None
@@ -1406,11 +1445,10 @@ class _InterfaceRegistry:
                     channel_id=channel_id,
                     initial_config=cfg,
                 )
-                shared.set_error_row_cap(self._caps.get(channel_id))
                 self._interfaces[channel_id] = shared
         assert shared is not None
         try:
-            shared.attach(outbox)
+            shared.attach(outbox, max_error_frames)
         except Exception:
             if new:
                 with self._lock:
@@ -1434,16 +1472,6 @@ class _InterfaceRegistry:
                 cur = self._interfaces.get(channel_id)
                 if cur is shared and not cur.has_subscribers():
                     self._interfaces.pop(channel_id, None)
-
-    def set_error_row_cap(self, channel_id: str, cap: int | None) -> None:
-        """The error-row cap for ``channel_id`` (ADR 0060 rule 2);
-        ``None`` restores the default. Takes effect from the interface's
-        next bus-error episode, and is remembered for its next open."""
-        with self._lock:
-            self._caps[channel_id] = cap
-            shared = self._interfaces.get(channel_id)
-        if shared is not None:
-            shared.set_error_row_cap(cap)
 
     def reconfigure(self, channel_id: str, config: drv.OpenConfig) -> None:
         with self._lock:

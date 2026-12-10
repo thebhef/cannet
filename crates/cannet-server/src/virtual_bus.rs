@@ -21,10 +21,8 @@
 //! resulting sink/source pair to
 //! [`cannet_core::SharedBus::attach_bridge`], and registers the
 //! installed bridge so a later `DetachBridge { name }` can tear it
-//! down. The bridge is exposed in `ListInterfaces` /
-//! `WatchInterfaces` as `virtual:bus0/bridge-<name>`; every open
-//! `WatchInterfaces` stream pushes a fresh snapshot on every
-//! topology change.
+//! down. A bridge is not an interface: nothing subscribes to it, so
+//! the listing is the factory alone, and it never changes.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -38,12 +36,12 @@ use cannet_wire::{
         envelope::Body,
         error::Code,
         AttachBridge, DetachBridge, Envelope, FrameBatch, Interface as ProtoInterface,
-        InterfaceAllocated, InterfaceList, ListInterfacesRequest, Subscribe, Unsubscribe,
-        WatchInterfacesRequest,
+        InterfaceAllocated, InterfaceList, InterfaceRole, ListInterfacesRequest, Subscribe,
+        Unsubscribe, WatchInterfacesRequest,
     },
     proto_to_frame,
 };
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status, Streaming};
 
@@ -61,12 +59,6 @@ const VIRTUAL_BUS_DISPLAY_NAME: &str = "Virtual bus 0";
 /// shape as the BLF replay server — a natural backpressure point that
 /// propagates into HTTP/2 flow control.
 const OUTGOING_CHANNEL_DEPTH: usize = 64;
-
-/// Channel depth for the topology-change broadcast. The actual signal
-/// is unit-typed; subscribers re-snapshot on receipt. Generous because
-/// a Lagged error is benign here (the latest snapshot is what we want),
-/// but spurious lag is still noise.
-const TOPOLOGY_BROADCAST_DEPTH: usize = 8;
 
 /// gRPC service implementation for the virtual-bus mode.
 ///
@@ -86,9 +78,6 @@ struct ServerInner {
     bus: Arc<SharedBus>,
     fd_capable: bool,
     bridges: Mutex<HashMap<String, BridgeEntry>>,
-    /// Fires `()` on every topology change. `WatchInterfaces`
-    /// subscribers re-snapshot on receipt.
-    topology_changed: broadcast::Sender<()>,
 }
 
 /// One installed bridge. Held only for `Drop` side-effects:
@@ -111,13 +100,11 @@ impl VirtualBusServerImpl {
     #[must_use]
     pub fn new(config: BusConfig) -> Self {
         let fd_capable = config.fd_enabled;
-        let (topology_changed, _) = broadcast::channel::<()>(TOPOLOGY_BROADCAST_DEPTH);
         Self {
             inner: Arc::new(ServerInner {
                 bus: Arc::new(SharedBus::new(config)),
                 fd_capable,
                 bridges: Mutex::new(HashMap::new()),
-                topology_changed,
             }),
         }
     }
@@ -132,48 +119,18 @@ impl VirtualBusServerImpl {
 
 impl ServerInner {
     fn snapshot_interfaces(&self) -> InterfaceList {
-        let bridges = self.bridges.lock().expect("bridges lock poisoned");
-        let mut interfaces = Vec::with_capacity(1 + bridges.len());
-        interfaces.push(ProtoInterface {
-            id: VIRTUAL_BUS_FACTORY_ID.to_string(),
-            display_name: VIRTUAL_BUS_DISPLAY_NAME.to_string(),
-            fd_capable: self.fd_capable,
-            // No adapter, so no adapter identity. Every field absent is
-            // the honest answer for a bus that is a data structure.
-            ..ProtoInterface::default()
-        });
-        // Deterministic order so tests and humans see a stable list.
-        let mut names: Vec<&String> = bridges.keys().collect();
-        names.sort();
-        for name in names {
-            let id = bridge_interface_id(name);
-            interfaces.push(ProtoInterface {
-                id,
-                display_name: format!("Bridge {name}"),
-                // Defer FD-capability of the underlying remote to the
-                // controller. For a virtual-bus-to-virtual-bus bridge,
-                // FD capability follows the local bus's FD-enable.
+        InterfaceList {
+            interfaces: vec![ProtoInterface {
+                id: VIRTUAL_BUS_FACTORY_ID.to_string(),
+                display_name: VIRTUAL_BUS_DISPLAY_NAME.to_string(),
                 fd_capable: self.fd_capable,
-                // The remote's adapter identity is not forwarded: this
-                // interface is the bridge, and naming the far end's
-                // hardware here would attribute it to the wrong thing.
+                role: InterfaceRole::Factory.into(),
+                // No adapter, so no adapter identity. Every field absent
+                // is the honest answer for a bus that is a data structure.
                 ..ProtoInterface::default()
-            });
+            }],
         }
-        InterfaceList { interfaces }
     }
-
-    fn signal_topology_changed(&self) {
-        // Lagged receivers will re-snapshot the next time they poll,
-        // so the send-error case is benign (no subscribers).
-        let _ = self.topology_changed.send(());
-    }
-}
-
-/// Wire interface id for an installed bridge (ADR 0021 § "Wire
-/// addressing"). Bridges are listed as `virtual:bus0/bridge-<name>`.
-fn bridge_interface_id(name: &str) -> String {
-    format!("{VIRTUAL_BUS_FACTORY_ID}/bridge-{name}")
 }
 
 #[tonic::async_trait]
@@ -195,27 +152,13 @@ impl CannetServerTrait for VirtualBusServerImpl {
         _request: Request<WatchInterfacesRequest>,
     ) -> Result<Response<Self::WatchInterfacesStream>, Status> {
         let (tx, rx) = mpsc::channel(1);
-        let inner = self.inner.clone();
-        let mut topology_rx = inner.topology_changed.subscribe();
+        let snapshot = self.inner.snapshot_interfaces();
         tokio::spawn(async move {
-            // Initial snapshot — the watcher contract guarantees one
-            // even when nothing has changed yet (ADR 0016).
-            if tx.send(Ok(inner.snapshot_interfaces())).await.is_err() {
-                return;
-            }
-            loop {
-                match topology_rx.recv().await {
-                    Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => {
-                        // Either kind of wake-up means "the snapshot
-                        // may have changed; re-send it." Lagged just
-                        // means we missed intermediate signals; the
-                        // current snapshot is still the right answer.
-                        if tx.send(Ok(inner.snapshot_interfaces())).await.is_err() {
-                            return;
-                        }
-                    }
-                    Err(broadcast::error::RecvError::Closed) => return,
-                }
+            // The one snapshot the watcher contract guarantees (ADR
+            // 0016). The listing never changes, so the stream then stays
+            // open, silent, until the watcher goes away.
+            if tx.send(Ok(snapshot)).await.is_ok() {
+                tx.closed().await;
             }
         });
         Ok(Response::new(ReceiverStream::new(rx)))
@@ -266,14 +209,19 @@ async fn run_session(
     let mut participants: HashMap<String, ParticipantHolder> = HashMap::new();
 
     while let Ok(Some(envelope)) = incoming.message().await {
+        let request_id = envelope.request_id;
         let Some(body) = envelope.body else { continue };
         match body {
-            Body::Subscribe(Subscribe { interface_id }) => {
+            // A virtual bus has no controller to fault, so it counts no
+            // bus-error episodes and has no error-frame cap to apply.
+            Body::Subscribe(Subscribe { interface_id, .. }) => {
                 if interface_id != VIRTUAL_BUS_FACTORY_ID {
                     let _ = outgoing
                         .send(Ok(error_envelope(
                             Code::UnknownInterface,
                             format!("no such interface: {interface_id}"),
+                            Some(&interface_id),
+                            request_id,
                         )))
                         .await;
                     continue;
@@ -283,6 +231,7 @@ async fn run_session(
                 // Tell the client which id they got.
                 if outgoing
                     .send(Ok(Envelope {
+                        request_id,
                         body: Some(Body::InterfaceAllocated(InterfaceAllocated {
                             interface_id: allocated.clone(),
                         })),
@@ -313,6 +262,8 @@ async fn run_session(
                         .send(Ok(error_envelope(
                             Code::NotSubscribed,
                             format!("not subscribed: {}", batch.interface_id),
+                            Some(&batch.interface_id),
+                            request_id,
                         )))
                         .await;
                     continue;
@@ -333,6 +284,8 @@ async fn run_session(
                         .send(Ok(error_envelope(
                             Code::TxRejected,
                             format!("invalid frame: {e}"),
+                            Some(&batch.interface_id),
+                            request_id,
                         )))
                         .await;
                     continue;
@@ -342,7 +295,12 @@ async fn run_session(
                 }
                 if holder.sink.submit_batch(frames).is_err() {
                     let _ = outgoing
-                        .send(Ok(error_envelope(Code::TxRejected, "bus closed".into())))
+                        .send(Ok(error_envelope(
+                            Code::TxRejected,
+                            "bus closed".into(),
+                            Some(&batch.interface_id),
+                            request_id,
+                        )))
                         .await;
                 }
             }
@@ -351,9 +309,10 @@ async fn run_session(
                 interface_id,
                 name,
             }) => {
-                if let Err(reply) =
+                if let Err(mut reply) =
                     handle_attach_bridge(&inner, &remote_address, &interface_id, &name).await
                 {
+                    reply.request_id = request_id;
                     let _ = outgoing.send(Ok(reply)).await;
                 }
             }
@@ -409,6 +368,8 @@ async fn handle_attach_bridge(
         return Err(error_envelope(
             Code::TxRejected,
             "AttachBridge.name must be non-empty".into(),
+            None,
+            0,
         ));
     }
     {
@@ -417,13 +378,22 @@ async fn handle_attach_bridge(
             return Err(error_envelope(
                 Code::TxRejected,
                 format!("bridge name already in use: {name}"),
+                None,
+                0,
             ));
         }
     }
 
     let (sink, source, remote) = BridgeRemote::connect(remote_address, interface_id)
         .await
-        .map_err(|e| error_envelope(Code::TxRejected, format!("bridge connect failed: {e}")))?;
+        .map_err(|e| {
+            error_envelope(
+                Code::TxRejected,
+                format!("bridge connect failed: {e}"),
+                None,
+                0,
+            )
+        })?;
 
     let handle = inner.bus.attach_bridge(name, sink, source);
 
@@ -440,11 +410,12 @@ async fn handle_attach_bridge(
             return Err(error_envelope(
                 Code::TxRejected,
                 format!("bridge name already in use: {name}"),
+                None,
+                0,
             ));
         }
         bridges.insert(name.to_string(), entry);
     }
-    inner.signal_topology_changed();
     Ok(())
 }
 
@@ -458,9 +429,8 @@ fn handle_detach_bridge(inner: &Arc<ServerInner>, name: &str) {
     if let Some(entry) = removed {
         // Drop outside the lock — runtime shutdown + bridge handle join
         // can take a moment; we don't want to hold the registry lock
-        // against ListInterfaces during that.
+        // against another session's attach or detach during that.
         drop(entry);
-        inner.signal_topology_changed();
     }
 }
 
@@ -478,14 +448,18 @@ fn spawn_drain(
             while let Some(event) = source.next_event() {
                 let envelope = match event {
                     ParticipantEvent::Frame { frame, sender } => Envelope {
+                        request_id: 0,
                         body: Some(Body::FrameBatch(FrameBatch {
                             interface_id: allocated_interface_id(sender),
+                            recipient_id: allocated.clone(),
                             frames: vec![frame_to_proto(&frame)],
                         })),
                     },
                     ParticipantEvent::NoAcknowledger(_) => error_envelope(
                         Code::NoAcknowledger,
                         format!("no acknowledger on {allocated}"),
+                        Some(&allocated),
+                        0,
                     ),
                 };
                 if outgoing.blocking_send(Ok(envelope)).is_err() {

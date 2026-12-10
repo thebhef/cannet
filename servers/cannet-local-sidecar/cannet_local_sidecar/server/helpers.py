@@ -91,8 +91,15 @@ def _clock_reply_envelope(t1: int, t2: int) -> pb.Envelope:
     return pb.Envelope(clock_reply=pb.ClockReply(t1=t1, t2=t2, t3=_now_ns()))
 
 
-def _error_envelope(code: pb.Error.Code.V, message: str) -> pb.Envelope:
-    return pb.Envelope(error=pb.Error(code=code, message=message))
+def _error_envelope(
+    code: pb.Error.Code.V, message: str, *, interface_id: str, request_id: int
+) -> pb.Envelope:
+    """An ``Error`` about ``interface_id``, answering the envelope whose
+    ``request_id`` it echoes (0 when it answers none)."""
+    return pb.Envelope(
+        request_id=request_id,
+        error=pb.Error(code=code, message=message, interface_id=interface_id),
+    )
 
 
 def _configure_to_open_config(cfg: pb.ConfigureBus) -> drv.OpenConfig:
@@ -111,10 +118,12 @@ def _configure_to_open_config(cfg: pb.ConfigureBus) -> drv.OpenConfig:
     )
 
 
-def _configure_error_row_cap(cfg: pb.ConfigureBus) -> int | None:
-    """The error-row cap a ``ConfigureBus`` asks for (ADR 0060 rule 2),
-    or ``None`` when it leaves the field unset -- the server's default."""
-    return int(cfg.error_row_cap) if cfg.HasField("error_row_cap") else None
+def _subscribe_error_frame_cap(sub: pb.Subscribe) -> int | None:
+    """The error-frame cap a ``Subscribe`` asks for (ADR 0060), or
+    ``None`` when it leaves the field unset -- the server's default."""
+    if sub.HasField("max_error_frames_per_episode"):
+        return int(sub.max_error_frames_per_episode)
+    return None
 
 
 def _state_name_to_proto(name: str) -> pb.ControllerState.V:

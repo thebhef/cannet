@@ -78,7 +78,9 @@ def test_subscribe_unknown_interface_yields_error_envelope() -> None:
     svc = server.CannetServerService(EmptyDriver())  # type: ignore[arg-type]
 
     # Feed a Subscribe envelope, then close the input stream.
-    inbox = iter([pb.Envelope(subscribe=pb.Subscribe(interface_id="ghost"))])
+    inbox = iter(
+        [pb.Envelope(request_id=7, subscribe=pb.Subscribe(interface_id="ghost"))]
+    )
 
     class _Ctx:
         def is_active(self) -> bool:  # pragma: no cover - unused
@@ -92,6 +94,9 @@ def test_subscribe_unknown_interface_yields_error_envelope() -> None:
         f"expected an Error envelope, got: {[e.WhichOneof('body') for e in out]}"
     )
     assert error_envs[0].error.code == pb.Error.CODE_UNKNOWN_INTERFACE
+    # It names the interface and answers the request that asked.
+    assert error_envs[0].error.interface_id == "ghost"
+    assert error_envs[0].request_id == 7
 
 
 def test_log_envelope_factory_tags_with_wire_source() -> None:

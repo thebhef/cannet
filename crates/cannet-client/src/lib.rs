@@ -68,7 +68,9 @@
 //! - **Factory subscribes (virtual-bus, ADR 0021).** A `Subscription`
 //!   with `allocates: true` is a request against a virtual-bus
 //!   factory id. The server responds with an `InterfaceAllocated`
-//!   envelope naming the freshly-allocated participant id; the
+//!   envelope naming the freshly-allocated participant id, matched to
+//!   its subscription by the request id every `Subscribe` carries (or
+//!   by send order, from a server that echoes none); the
 //!   client waits for that envelope before signalling readiness, maps
 //!   the allocated id onto the subscription's `channel`, and surfaces
 //!   the resolved id through [`ResolvedSubscription::allocated_id`]
@@ -500,11 +502,6 @@ pub struct PreSubscribeConfig {
     /// FD data-phase bitrate in bits/s (only meaningful when
     /// `fd_enabled`). `0` means "same as `speed_bps`".
     pub fd_data_speed_bps: u64,
-    /// The error-row cap for this interface's session (ADR 0060 rule
-    /// 2): the sidecar forwards at most this many error frames of each
-    /// bus-error episode as trace rows and only counts the rest. `None`
-    /// means the server's default (16).
-    pub error_row_cap: Option<u32>,
 }
 
 /// One entry in a [`connect_and_subscribe`] subscription request.
@@ -529,6 +526,10 @@ pub struct Subscription {
     /// mode from the start; non-sidecar servers (BLF replay, virtual
     /// bus) accept the envelope and ignore it.
     pub config: Option<PreSubscribeConfig>,
+    /// At most this many error frames of each bus-error episode reach
+    /// this session as frames; the server counts every one in the
+    /// episode (ADR 0060). `None` means the server's default (16).
+    pub max_error_frames_per_episode: Option<u32>,
 }
 
 impl Subscription {
@@ -540,6 +541,19 @@ impl Subscription {
             channel,
             allocates: false,
             config: None,
+            max_error_frames_per_episode: None,
+        }
+    }
+
+    /// The subscription a listed interface calls for: a factory
+    /// subscription when the server lists it as one, an ordinary one
+    /// otherwise.
+    #[must_use]
+    pub fn for_interface(interface: &Interface, channel: u8) -> Self {
+        if interface.is_factory {
+            Self::factory(interface.id.clone(), channel)
+        } else {
+            Self::new(interface.id.clone(), channel)
         }
     }
 
@@ -551,6 +565,7 @@ impl Subscription {
             channel,
             allocates: true,
             config: None,
+            max_error_frames_per_episode: None,
         }
     }
 
@@ -563,6 +578,65 @@ impl Subscription {
         self.config = Some(config);
         self
     }
+
+    /// Cap the error frames of each bus-error episode this session
+    /// receives (ADR 0060); unset is the server's default (16).
+    #[must_use]
+    pub fn with_max_error_frames_per_episode(mut self, cap: u32) -> Self {
+        self.max_error_frames_per_episode = Some(cap);
+        self
+    }
+}
+
+/// The `Subscribe` that opens `sub`, numbered `request_id` so the
+/// `Error` or `InterfaceAllocated` that answers it can be matched.
+fn subscribe_envelope(sub: &Subscription, request_id: u64) -> Envelope {
+    Envelope {
+        request_id,
+        body: Some(Body::Subscribe(Subscribe {
+            interface_id: sub.interface_id.clone(),
+            max_error_frames_per_episode: sub.max_error_frames_per_episode,
+        })),
+    }
+}
+
+/// The request id of the `index`-th subscription's `Subscribe`.
+fn subscribe_request_id(index: usize) -> u64 {
+    u64::try_from(index).map_or(u64::MAX, |i| i.saturating_add(1))
+}
+
+/// Which pending factory subscribe (an index into the subscriptions) an
+/// `InterfaceAllocated` answers: the one whose `Subscribe` carried its
+/// `request_id`, or the oldest when the server echoes none (0).
+fn take_allocation(
+    pending: &mut std::collections::VecDeque<usize>,
+    request_id: u64,
+) -> Option<usize> {
+    if request_id == 0 {
+        return pending.pop_front();
+    }
+    let at = pending
+        .iter()
+        .position(|&i| subscribe_request_id(i) == request_id)?;
+    pending.remove(at)
+}
+
+/// The channel a received batch belongs to. A batch delivered to a
+/// factory participant names that participant in `recipient_id` (its
+/// `interface_id` is the sender); any other batch is addressed by its
+/// `interface_id`. `routes` maps each id this session subscribed under
+/// — requested or allocated — to its channel. Ids are compared whole,
+/// never parsed.
+fn channel_for_batch(
+    routes: &std::collections::HashMap<String, u8>,
+    batch: &FrameBatch,
+) -> Option<u8> {
+    let addressed_to = if batch.recipient_id.is_empty() {
+        &batch.interface_id
+    } else {
+        &batch.recipient_id
+    };
+    routes.get(addressed_to).copied()
 }
 
 /// A subscription as the server resolved it.
@@ -624,10 +698,15 @@ pub struct Interface {
     pub firmware_version: Option<String>,
     /// Hardware serial of the device, where the driver exposes one.
     pub serial_number: Option<String>,
+    /// Whether the interface is a factory (`INTERFACE_ROLE_FACTORY`):
+    /// each subscribe allocates a participant on a shared bus (ADR
+    /// 0021). Otherwise it is a channel.
+    pub is_factory: bool,
 }
 
 impl From<cannet_wire::proto::Interface> for Interface {
     fn from(p: cannet_wire::proto::Interface) -> Self {
+        let is_factory = p.role() == cannet_wire::proto::InterfaceRole::Factory;
         Self {
             id: p.id,
             display_name: p.display_name,
@@ -639,6 +718,7 @@ impl From<cannet_wire::proto::Interface> for Interface {
             driver_version: p.driver_version.filter(|s| !s.is_empty()),
             firmware_version: p.firmware_version.filter(|s| !s.is_empty()),
             serial_number: p.serial_number.filter(|s| !s.is_empty()),
+            is_factory,
         }
     }
 }
@@ -1089,8 +1169,10 @@ impl SessionTransmitter {
         frame: &CanFrame,
     ) -> Result<(), TransmitRefused> {
         let envelope = Envelope {
+            request_id: 0,
             body: Some(Body::FrameBatch(FrameBatch {
                 interface_id: interface_id.to_string(),
+                recipient_id: String::new(),
                 frames: vec![frame_to_proto(frame)],
             })),
         };
@@ -1135,8 +1217,10 @@ impl SessionTransmitter {
             return Ok(());
         }
         let envelope = Envelope {
+            request_id: 0,
             body: Some(Body::FrameBatch(FrameBatch {
                 interface_id: interface_id.to_string(),
+                recipient_id: String::new(),
                 frames: frames.iter().map(frame_to_proto).collect(),
             })),
         };
@@ -1154,13 +1238,10 @@ impl SessionTransmitter {
     /// `speed_bps` is the nominal (arbitration-phase) bitrate.
     /// `fd_enabled` flips the interface into CAN-FD mode; when set,
     /// `fd_data_speed_bps` is the data-phase bitrate (a value of `0`
-    /// means "same as nominal"). `error_row_cap` is the error-row cap
-    /// (ADR 0060 rule 2): at most this many error frames of each
-    /// bus-error episode become trace rows, with `None` meaning the
-    /// server's default (16). The sidecar reconfigures the channel by
-    /// close+reopen only when something other than the cap actually
-    /// changed, so live `FrameBatch` flow on this interface resumes
-    /// within a few hundred milliseconds.
+    /// means "same as nominal"). The sidecar reconfigures the channel
+    /// by close+reopen only when the configuration actually changed, so
+    /// live `FrameBatch` flow on this interface resumes within a few
+    /// hundred milliseconds.
     ///
     /// Conflict semantics across concurrent clients are whatever the
     /// underlying driver does on reopen (ADR 0022). Errors come back
@@ -1173,15 +1254,35 @@ impl SessionTransmitter {
         speed_bps: u64,
         fd_enabled: bool,
         fd_data_speed_bps: u64,
-        error_row_cap: Option<u32>,
     ) -> Result<(), SessionClosed> {
         let envelope = Envelope {
+            request_id: 0,
             body: Some(Body::ConfigureBus(ConfigureBus {
                 interface_id: interface_id.to_string(),
                 speed_bps,
                 fd_data_speed_bps,
                 fd_enabled,
-                error_row_cap,
+            })),
+        };
+        self.req_tx
+            .blocking_send(envelope)
+            .map_err(|_| SessionClosed)
+    }
+
+    /// Change how many error frames of each bus-error episode this
+    /// session receives on `interface_id` (ADR 0060); `None` is the
+    /// server's default (16). Sent as a repeat `Subscribe`, which
+    /// changes nothing else about the subscription.
+    pub fn set_max_error_frames_per_episode(
+        &self,
+        interface_id: &str,
+        cap: Option<u32>,
+    ) -> Result<(), SessionClosed> {
+        let envelope = Envelope {
+            request_id: 0,
+            body: Some(Body::Subscribe(Subscribe {
+                interface_id: interface_id.to_string(),
+                max_error_frames_per_episode: cap,
             })),
         };
         self.req_tx
@@ -1205,8 +1306,10 @@ impl TransmitPermit<'_> {
             return;
         }
         self.0.send(Envelope {
+            request_id: 0,
             body: Some(Body::FrameBatch(FrameBatch {
                 interface_id: interface_id.to_string(),
+                recipient_id: String::new(),
                 frames: frames.iter().map(frame_to_proto).collect(),
             })),
         });
@@ -1376,17 +1479,15 @@ async fn run_session(
     };
 
     let (req_tx, req_rx) = tokio_mpsc::channel::<Envelope>(REQUEST_CHANNEL_DEPTH);
-    for sub in &subscriptions {
+    for (index, sub) in subscriptions.iter().enumerate() {
         if let Some(cfg) = sub.config {
             let envelope = Envelope {
+                request_id: 0,
                 body: Some(Body::ConfigureBus(ConfigureBus {
                     interface_id: sub.interface_id.clone(),
                     speed_bps: cfg.speed_bps,
                     fd_data_speed_bps: cfg.fd_data_speed_bps,
                     fd_enabled: cfg.fd_enabled,
-                    // Error-row cap (ADR 0060 rule 2): the caller's
-                    // choice, unset meaning the server's default (16).
-                    error_row_cap: cfg.error_row_cap,
                 })),
             };
             if req_tx.send(envelope).await.is_err() {
@@ -1396,11 +1497,7 @@ async fn run_session(
                 return;
             }
         }
-        let envelope = Envelope {
-            body: Some(Body::Subscribe(Subscribe {
-                interface_id: sub.interface_id.clone(),
-            })),
-        };
+        let envelope = subscribe_envelope(sub, subscribe_request_id(index));
         if req_tx.send(envelope).await.is_err() {
             let _ = ready_tx.send(Err(ConnectionError::Session(
                 "request channel closed before subscribes were sent".into(),
@@ -1429,11 +1526,10 @@ async fn run_session(
             allocated_id: None,
         })
         .collect();
-    // FIFO of indices into `resolved` for the not-yet-matched factory
-    // subscribes, in the order their `Subscribe` envelopes were sent.
-    // The wire has no correlation id; we rely on the server emitting
-    // `InterfaceAllocated`s in the same order it sees the
-    // `Subscribe`s (which the in-tree virtual-bus server does).
+    // Indices into `resolved` for the not-yet-matched factory
+    // subscribes. An `InterfaceAllocated` is matched by the request id
+    // it echoes; a server that echoes none answers in send order
+    // (`take_allocation`).
     let mut pending_allocations: std::collections::VecDeque<usize> = subscriptions
         .iter()
         .enumerate()
@@ -1442,28 +1538,14 @@ async fn run_session(
 
     // `id_to_channel` is what the rx-pump arm below uses to tag
     // incoming frames. Seed it with the non-factory ids; factory
-    // entries are added once `InterfaceAllocated` arrives. Indexed
-    // by the wire id the server actually puts on `FrameBatch`.
+    // entries are added once `InterfaceAllocated` arrives. Keyed by
+    // the id a batch is addressed to (`channel_for_batch`).
     let mut id_to_channel = std::collections::HashMap::with_capacity(subscriptions.len());
     for sub in &subscriptions {
         if !sub.allocates {
             id_to_channel.insert(sub.interface_id.clone(), sub.channel);
         }
     }
-    // For factory subscriptions, the virtual-bus server tags each
-    // fan-out `FrameBatch` with the *sender's* allocated id (ADR 0021),
-    // not the receiver's. So a client subscribed via factory id
-    // `virtual:bus0` and assigned participant `virtual:bus0/p1`
-    // observes frames tagged `virtual:bus0/p0`, `virtual:bus0/p2`, …
-    // Map any id whose prefix matches a factory subscription's
-    // requested id (plus the canonical separator) onto that
-    // subscription's channel.
-    let factory_prefixes: Vec<(String, u8)> = subscriptions
-        .iter()
-        .filter(|s| s.allocates)
-        .map(|s| (format!("{}/", s.interface_id), s.channel))
-        .collect();
-
     // Keep the request side of the bidi stream alive for the session's
     // lifetime — dropping it would close the request half early.
     let req_tx_for_handle = req_tx.clone();
@@ -1539,6 +1621,7 @@ async fn run_session(
                 let t1 = wall_clock_ns();
                 if req_tx_for_handle
                     .try_send(Envelope {
+                        request_id: 0,
                         body: Some(Body::ClockProbe(ClockProbe { t1 })),
                     })
                     .is_ok()
@@ -1604,18 +1687,9 @@ async fn run_session(
             message = stream.next() => match message {
                 Some(Ok(envelope)) => match envelope.body {
                     Some(Body::FrameBatch(batch)) => {
-                        let channel = if let Some(c) =
-                            id_to_channel.get(&batch.interface_id).copied()
-                        {
-                            c
-                        } else {
-                            let Some((_, c)) = factory_prefixes
-                                .iter()
-                                .find(|(p, _)| batch.interface_id.starts_with(p))
-                            else {
-                                continue;
-                            };
-                            *c
+                        let Some(channel) = channel_for_batch(&id_to_channel, &batch)
+                        else {
+                            continue;
                         };
                         for proto_frame in batch.frames {
                             match proto_to_frame(&proto_frame, channel) {
@@ -1644,8 +1718,9 @@ async fn run_session(
                         }
                     }
                     Some(Body::InterfaceAllocated(alloc)) => {
-                        // Pair with the oldest unresolved factory subscribe.
-                        if let Some(idx) = pending_allocations.pop_front() {
+                        if let Some(idx) =
+                            take_allocation(&mut pending_allocations, envelope.request_id)
+                        {
                             resolved[idx].allocated_id = Some(alloc.interface_id.clone());
                             id_to_channel.insert(
                                 alloc.interface_id,
@@ -1679,6 +1754,7 @@ async fn run_session(
                                 let _ = tx.send(Err(ConnectionError::Server {
                                     code: err.code,
                                     message: err.message,
+                                    interface_id: err.interface_id,
                                 }));
                             }
                             return;
@@ -1708,6 +1784,7 @@ async fn run_session(
                         let _ = frame_tx.send(Err(ConnectionError::Server {
                             code: err.code,
                             message: err.message,
+                            interface_id: err.interface_id,
                         }));
                         return;
                     }
@@ -1900,8 +1977,12 @@ pub enum ConnectionError {
     /// failure, mid-stream error, etc.).
     Status(String),
     /// The server reported an in-band [`cannet_wire::proto::Error`]
-    /// envelope.
-    Server { code: i32, message: String },
+    /// envelope, naming the interface it concerns when it concerns one.
+    Server {
+        code: i32,
+        message: String,
+        interface_id: Option<String>,
+    },
     /// A wire frame failed to decode into a `CanFrame`.
     Decode(ProtoConversionError),
     /// Constructing the worker tokio runtime failed.
@@ -1958,9 +2039,16 @@ impl std::fmt::Display for ConnectionError {
             }
             Self::Session(m) => write!(f, "failed to open session: {m}"),
             Self::Status(m) => write!(f, "rpc status error: {m}"),
-            Self::Server { code, message } => {
-                write!(f, "server error (code {code}): {message}")
-            }
+            Self::Server {
+                code,
+                message,
+                interface_id: Some(id),
+            } => write!(f, "server error on {id} (code {code}): {message}"),
+            Self::Server {
+                code,
+                message,
+                interface_id: None,
+            } => write!(f, "server error (code {code}): {message}"),
             Self::Decode(e) => write!(f, "wire frame decode error: {e}"),
             Self::Runtime(m) => write!(f, "tokio runtime construction failed: {m}"),
             Self::Thread(m) => write!(f, "client worker thread error: {m}"),
@@ -1998,6 +2086,48 @@ impl From<tonic::Status> for ConnectionError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn batch(interface_id: &str, recipient_id: &str) -> FrameBatch {
+        FrameBatch {
+            interface_id: interface_id.into(),
+            recipient_id: recipient_id.into(),
+            frames: vec![],
+        }
+    }
+
+    #[test]
+    fn the_listed_role_decides_whether_a_subscribe_allocates() {
+        let listed = |id: &str, role: cannet_wire::proto::InterfaceRole| {
+            Interface::from(cannet_wire::proto::Interface {
+                id: id.into(),
+                role: role.into(),
+                ..cannet_wire::proto::Interface::default()
+            })
+        };
+        // Named nothing like `virtual:` on purpose: the role decides.
+        let factory = listed("shared", cannet_wire::proto::InterfaceRole::Factory);
+        let channel = listed("virtual:bus0", cannet_wire::proto::InterfaceRole::Channel);
+        assert!(factory.is_factory);
+        assert!(!channel.is_factory);
+        assert!(Subscription::for_interface(&factory, 2).allocates);
+        assert!(!Subscription::for_interface(&channel, 2).allocates);
+        assert_eq!(Subscription::for_interface(&factory, 2).channel, 2);
+    }
+
+    #[test]
+    fn a_batch_is_routed_by_its_recipient_whatever_the_ids_look_like() {
+        // Ids are opaque: a factory's participants need share nothing
+        // with its id. "alpha" is our allocated participant; "zeta" is
+        // the sender, an id this session never subscribed to.
+        let routes = std::collections::HashMap::from([
+            ("alpha".to_string(), 3_u8),
+            ("pcan:1".to_string(), 0_u8),
+        ]);
+        assert_eq!(channel_for_batch(&routes, &batch("zeta", "alpha")), Some(3));
+        assert_eq!(channel_for_batch(&routes, &batch("pcan:1", "")), Some(0));
+        assert_eq!(channel_for_batch(&routes, &batch("zeta", "")), None);
+        assert_eq!(channel_for_batch(&routes, &batch("pcan:1", "omega")), None);
+    }
     use cannet_wire::proto::error::Code;
 
     #[test]
@@ -2188,5 +2318,54 @@ mod tests {
         // A future code variant the client doesn't know about must
         // bubble out rather than be silently swallowed.
         assert!(!is_per_frame_error_code(999));
+    }
+
+    #[test]
+    fn a_subscribe_carries_its_request_id_and_error_frame_cap() {
+        let sub = Subscription::new("peak:0", 1).with_max_error_frames_per_episode(4);
+        let env = subscribe_envelope(&sub, 3);
+        assert_eq!(env.request_id, 3);
+        let Some(Body::Subscribe(s)) = env.body else {
+            panic!("expected Subscribe, got {env:?}");
+        };
+        assert_eq!(s.interface_id, "peak:0");
+        assert_eq!(s.max_error_frames_per_episode, Some(4));
+        // Unset stays unset: the server's default applies.
+        let env = subscribe_envelope(&Subscription::new("peak:0", 1), 1);
+        let Some(Body::Subscribe(s)) = env.body else {
+            panic!("expected Subscribe, got {env:?}");
+        };
+        assert_eq!(s.max_error_frames_per_episode, None);
+    }
+
+    #[test]
+    fn an_allocation_is_matched_by_request_id_and_else_by_send_order() {
+        // Subscriptions 0, 2 and 3 are factory subscribes, numbered
+        // request ids 1, 3 and 4.
+        let mut pending: std::collections::VecDeque<usize> = [0, 2, 3].into();
+        // A server that echoes the id answers out of order.
+        assert_eq!(take_allocation(&mut pending, 4), Some(3));
+        // One that echoes none is paired with the oldest.
+        assert_eq!(take_allocation(&mut pending, 0), Some(0));
+        // An id that names no pending subscribe matches nothing.
+        assert_eq!(take_allocation(&mut pending, 99), None);
+        assert_eq!(take_allocation(&mut pending, 3), Some(2));
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn a_new_error_frame_cap_is_a_repeat_subscribe() {
+        let (tx, mut rx) = tokio_mpsc::channel::<Envelope>(1);
+        let t = SessionTransmitter { req_tx: tx };
+        t.set_max_error_frames_per_episode("peak:0", Some(8))
+            .unwrap();
+        let env = rx.try_recv().expect("one envelope");
+        let Some(Body::Subscribe(s)) = env.body else {
+            panic!("expected Subscribe, got {env:?}");
+        };
+        assert_eq!(
+            (s.interface_id.as_str(), s.max_error_frames_per_episode),
+            ("peak:0", Some(8))
+        );
     }
 }

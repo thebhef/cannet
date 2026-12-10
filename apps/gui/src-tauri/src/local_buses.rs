@@ -142,7 +142,9 @@ impl LocalBusRegistry {
     }
 
     /// Open a `cannet-client` session against `spec.remote_address`
-    /// and attach a bridge on the named virtual bus.
+    /// and attach a bridge on the named virtual bus. The remote's
+    /// listing decides how to subscribe: a factory there (ADR 0021)
+    /// gives the bridge a participant of its own.
     ///
     /// `config` says how that server is reached — the caller plans it
     /// from what the host has stored for the address (ADR 0041), because
@@ -152,9 +154,9 @@ impl LocalBusRegistry {
         &self,
         virtual_bus_id: &str,
         spec: &BridgeSpec,
-        allocates: bool,
         config: &ConnectConfig,
     ) -> Result<(), String> {
+        let subscription = remote_subscription(spec, config)?;
         let mut guard = self.inner.lock().expect("local-bus registry poisoned");
         let entry = guard
             .get_mut(virtual_bus_id)
@@ -168,11 +170,6 @@ impl LocalBusRegistry {
                 spec.name,
             ));
         }
-        let subscription = if allocates {
-            Subscription::factory(spec.interface.clone(), LOCAL_BUS_CHANNEL)
-        } else {
-            Subscription::new(spec.interface.clone(), LOCAL_BUS_CHANNEL)
-        };
         let session =
             connect_and_subscribe(config, vec![subscription]).map_err(|e: ConnectionError| {
                 format!("bridge {:?} failed to connect: {e}", spec.name)
@@ -247,11 +244,8 @@ pub fn replay(
             continue;
         }
         for bridge in &def.bridges {
-            // Until BridgeSpec carries an explicit `allocates` hint,
-            // default false. Users who need to bridge against a
-            // factory id can hand-edit the project file.
             let attached = connect(&bridge.remote_address)
-                .and_then(|config| registry.attach_bridge(&def.id, bridge, false, &config));
+                .and_then(|config| registry.attach_bridge(&def.id, bridge, &config));
             if let Err(e) = attached {
                 errors.push(format!(
                     "attach bridge {:?} on vbus {:?}: {e}",
@@ -261,6 +255,36 @@ pub fn replay(
         }
     }
     errors
+}
+
+/// The subscription a bridge to `spec.interface` calls for, read from
+/// what the remote lists: a factory subscription for a factory, an
+/// ordinary one otherwise — including an id the remote does not list,
+/// which its refusal then reports.
+fn remote_subscription(spec: &BridgeSpec, config: &ConnectConfig) -> Result<Subscription, String> {
+    // A thread of its own: the caller may already be inside a tokio
+    // runtime (a blocking-pool worker), where starting another panics.
+    let list_config = config.clone();
+    let listed = std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?
+            .block_on(cannet_client::list_interfaces(&list_config))
+            .map_err(|e| e.to_string())
+    })
+    .join()
+    .map_err(|_| "listing the remote's interfaces panicked".to_string())?
+    .map_err(|e| {
+        format!(
+            "bridge {:?} failed to list the remote's interfaces: {e}",
+            spec.name
+        )
+    })?;
+    Ok(match listed.iter().find(|i| i.id == spec.interface) {
+        Some(interface) => Subscription::for_interface(interface, LOCAL_BUS_CHANNEL),
+        None => Subscription::new(spec.interface.clone(), LOCAL_BUS_CHANNEL),
+    })
 }
 
 /// Fixed [`BusConfig`] used for every host-side virtual bus.
@@ -389,9 +413,7 @@ pub(crate) fn drop_local_virtual_bus(
 }
 
 /// Attach a bridge to a virtual bus. The bridge opens a
-/// `cannet-client` session against `spec.remote_address`. `allocates`
-/// signals that the bridged interface is a virtual-bus factory id
-/// (the client will wait for `InterfaceAllocated`).
+/// `cannet-client` session against `spec.remote_address`.
 ///
 /// `async` + [`off_async_workers`](crate::sampling::off_async_workers):
 /// attaching spawns the session thread and **blocks on the handshake**
@@ -403,17 +425,13 @@ pub(crate) async fn attach_local_bus_bridge(
     app: AppHandle,
     virtual_bus_id: String,
     spec: project::BridgeSpec,
-    allocates: Option<bool>,
 ) -> Result<(), String> {
     crate::sampling::off_async_workers(move || {
         let state = app.state::<AppState>();
         let config = crate::connect_flow::config_for(&app, &spec.remote_address)?;
-        state.local_buses.attach_bridge(
-            &virtual_bus_id,
-            &spec,
-            allocates.unwrap_or(false),
-            &config,
-        )?;
+        state
+            .local_buses
+            .attach_bridge(&virtual_bus_id, &spec, &config)?;
         sys_info!(
             &app,
             "virtual-bus",
@@ -540,5 +558,85 @@ mod tests {
             reg.bridge_names("vbus1").is_empty(),
             "nothing may be attached when the connection could not be planned",
         );
+    }
+
+    #[test]
+    fn a_saved_bridge_to_a_debug_vbus_factory_carries_frames_both_ways() {
+        use cannet_core::{CanFrame, CanFrameSource, CanId, Direction, ParticipantEvent};
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (addr_tx, addr_rx) = tokio::sync::oneshot::channel();
+        runtime.spawn(cannet_server::serve_virtual_bus_ephemeral(
+            cannet_core::BusConfig::classic_500k(),
+            addr_tx,
+        ));
+        let address = runtime.block_on(addr_rx).unwrap().to_string();
+
+        // The project's virtual bus as saved and reloaded: the bridge
+        // names the remote factory and nothing else about it.
+        let saved = serde_json::to_string(&vec![LocalVirtualBusDef {
+            id: "vbus1".into(),
+            name: "Bench".into(),
+            bridges: vec![BridgeSpec {
+                remote_address: address.clone(),
+                interface: cannet_server::VIRTUAL_BUS_FACTORY_ID.into(),
+                name: "uplink".into(),
+            }],
+        }])
+        .unwrap();
+        let defs: Vec<LocalVirtualBusDef> = serde_json::from_str(&saved).unwrap();
+        let reg = LocalBusRegistry::default();
+        let errs = replay(&reg, &defs, &|a| Ok(ConnectConfig::plaintext(a)));
+        assert!(errs.is_empty(), "unexpected errors: {errs:?}");
+
+        let (mut local_sink, mut local_source) = reg.attach_participant("vbus1").unwrap();
+        let peer = cannet_client::connect_and_subscribe(
+            &ConnectConfig::plaintext(&address),
+            vec![Subscription::factory(
+                cannet_server::VIRTUAL_BUS_FACTORY_ID,
+                0,
+            )],
+        )
+        .unwrap();
+        let peer_id = peer.subscriptions()[0].effective_id().to_string();
+        let (_peer_handle, mut peer_rx, peer_tx) = peer.into_parts();
+        let frame = |id: u32| {
+            CanFrame::classic(0, 0, CanId::standard(id).unwrap(), Direction::Tx, vec![7]).unwrap()
+        };
+
+        // Remote → local, through the bridge.
+        peer_tx.transmit(&peer_id, &frame(0x321)).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let heard = loop {
+            assert!(std::time::Instant::now() < deadline, "no frame within 5 s");
+            match local_source.try_next().unwrap() {
+                Some(ParticipantEvent::Frame { frame, .. }) => break frame,
+                _ => std::thread::sleep(std::time::Duration::from_millis(5)),
+            }
+        };
+        assert_eq!(heard.id.raw(), 0x321);
+
+        // Local → remote, through the bridge.
+        local_sink.submit_batch(vec![frame(0x654)]).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            while let Ok(Some(f)) = peer_rx.next_frame() {
+                if tx.send(f).is_err() {
+                    return;
+                }
+            }
+        });
+        let carried = loop {
+            let f = rx
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .expect("no frame within 5 s");
+            // The peer's own transmit comes back as its echo first.
+            if f.direction == Direction::Rx {
+                break f;
+            }
+        };
+        assert_eq!(carried.id.raw(), 0x654);
     }
 }

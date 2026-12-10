@@ -516,6 +516,7 @@ dependencies = [
  "cannet-dbc",
  "cannet-log",
  "cannet-mdf",
+ "cannet-server",
  "cannet-sidecar",
  "cannet-spill",
  "cannet-wire",

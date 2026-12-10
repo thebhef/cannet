@@ -1186,13 +1186,12 @@ export function VirtualBusRow({
       {addingBridge ? (
         <AddBridgeForm
           onCancel={() => setAddingBridge(false)}
-          onAdd={(spec, allocates) => {
+          onAdd={(spec) => {
             onSetBridges([...bridges, spec]);
             setAddingBridge(false);
             void invoke("attach_local_bus_bridge", {
               virtualBusId: def.id,
               spec,
-              allocates,
             }).catch((err) => {
               console.error("attach_local_bus_bridge failed", err);
             });
@@ -1215,18 +1214,18 @@ interface AddBridgeFormProps {
     remote_address: string;
     interface: string;
     name: string;
-  }, allocates: boolean) => void;
+  }) => void;
 }
 
 /// Minimal inline form for capturing a bridge spec — remote address,
-/// remote interface id, friendly name, and an "is a virtual-bus
-/// factory" checkbox. Deliberately bare: full discovery /
+/// remote interface id and friendly name. Whether the remote interface
+/// is a virtual-bus factory is read from the remote's listing when the
+/// bridge attaches. Deliberately bare: full discovery /
 /// auto-completion against the bridged server is a follow-up.
 function AddBridgeForm({ onCancel, onAdd }: AddBridgeFormProps) {
   const [server, setServer] = useState(() => hostSettings().default_server_address);
   const [iface, setIface] = useState("");
   const [name, setName] = useState("");
-  const [allocates, setAllocates] = useState(false);
   return (
     <div className="project-binding-form">
       <div className="project-binding-form-row">
@@ -1262,21 +1261,11 @@ function AddBridgeForm({ onCancel, onAdd }: AddBridgeFormProps) {
           />
         </label>
       </div>
-      <div className="project-binding-form-row">
-        <label>
-          <input
-            type="checkbox"
-            checked={allocates}
-            onChange={(e) => setAllocates(e.target.checked)}
-          />{" "}
-          Factory subscribe (virtual-bus target)
-        </label>
-      </div>
       <div className="project-buttons">
         <button
           type="button"
           disabled={!iface || !name}
-          onClick={() => onAdd({ remote_address: server, interface: iface, name }, allocates)}
+          onClick={() => onAdd({ remote_address: server, interface: iface, name })}
         >
           Add
         </button>

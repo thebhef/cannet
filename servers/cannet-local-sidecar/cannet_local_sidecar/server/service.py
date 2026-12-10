@@ -38,11 +38,11 @@ from .enumeration import (
 )
 from .helpers import (
     _clock_reply_envelope,
-    _configure_error_row_cap,
     _configure_to_open_config,
     _error_envelope,
     _log_envelope,
     _now_ns,
+    _subscribe_error_frame_cap,
     load_driver,
 )
 from .info import ServerInfoService
@@ -143,7 +143,9 @@ class CannetServerService(pb_grpc.CannetServerServicer):
                 for env in request_iterator:
                     body = env.WhichOneof("body")
                     if body == "subscribe":
-                        self._handle_subscribe(env.subscribe, subscribed, outbox)
+                        self._handle_subscribe(
+                            env.subscribe, env.request_id, subscribed, outbox
+                        )
                     elif body == "unsubscribe":
                         self._handle_unsubscribe(env.unsubscribe, subscribed, outbox)
                     elif body == "frame_batch":
@@ -184,23 +186,25 @@ class CannetServerService(pb_grpc.CannetServerServicer):
     def _handle_subscribe(
         self,
         sub: pb.Subscribe,
+        request_id: int,
         subscribed: set[str],
         outbox: SessionOutbox,
     ) -> None:
+        """Subscribe this session to ``sub.interface_id``. A repeat for an
+        interface it already holds only replaces its error-frame cap."""
         cid = sub.interface_id
-        _logger.debug("Subscribe interface_id=%s", cid)
-        if cid in subscribed:
-            _logger.debug(
-                "Subscribe %s -> ok (already subscribed in this session)", cid
-            )
-            return  # idempotent within a session
+        cap = _subscribe_error_frame_cap(sub)
+        _logger.debug("Subscribe interface_id=%s max_error_frames=%s", cid, cap)
         try:
-            self._registry.subscribe(cid, outbox)
+            self._registry.subscribe(cid, outbox, cap)
         except KeyError:
             _logger.debug("Subscribe %s -> unknown interface", cid, exc_info=True)
             outbox.put(
                 _error_envelope(
-                    pb.Error.CODE_UNKNOWN_INTERFACE, f"unknown interface {cid}"
+                    pb.Error.CODE_UNKNOWN_INTERFACE,
+                    f"unknown interface {cid}",
+                    interface_id=cid,
+                    request_id=request_id,
                 )
             )
             return
@@ -213,7 +217,10 @@ class CannetServerService(pb_grpc.CannetServerServicer):
             outbox.put(_log_envelope(pb.LOG_LEVEL_ERROR, f"open {cid} failed: {e}"))
             outbox.put(
                 _error_envelope(
-                    pb.Error.CODE_UNKNOWN_INTERFACE, f"open {cid} failed: {e}"
+                    pb.Error.CODE_UNKNOWN_INTERFACE,
+                    f"open {cid} failed: {e}",
+                    interface_id=cid,
+                    request_id=request_id,
                 )
             )
             return
@@ -302,21 +309,16 @@ class CannetServerService(pb_grpc.CannetServerServicer):
         """
         cid = cfg.interface_id
         config = _configure_to_open_config(cfg)
-        # Applied before the reopen, so the reopened channel's first
-        # episode already has it (ADR 0060 rule 2). Unset is the
-        # server's default.
-        self._registry.set_error_row_cap(cid, _configure_error_row_cap(cfg))
         # Requested (as it came off the wire) alongside applied (what the
         # driver is handed): a bitrate that silently doesn't take is
         # otherwise indistinguishable from one that was never asked for.
         _logger.debug(
             "ConfigureBus interface_id=%s requested=speed_bps=%d "
-            "fd_data_speed_bps=%d fd_enabled=%s error_row_cap=%s applied=%r",
+            "fd_data_speed_bps=%d fd_enabled=%s applied=%r",
             cid,
             cfg.speed_bps,
             cfg.fd_data_speed_bps,
             bool(cfg.fd_enabled),
-            _configure_error_row_cap(cfg),
             config,
         )
         try:

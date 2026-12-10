@@ -165,7 +165,7 @@ counters (ADR 0060); the host merges those at the reader's gap. The
 **Events panel** lists each as a row among the authored events (not
 editable, but selectable) and the plot draws one marker each (at a
 doubled gap when more fall in its window than fit). Only the first
-error frames of an episode are trace rows — see **error-row cap**.
+error frames of an episode are trace rows — see **error-frame cap**.
 _Avoid_: "run" — the removed coalescer's word, at a fixed 1 s gap.
 
 **Capture**:
@@ -224,9 +224,10 @@ of them changes a decoded number: value tables and attributes, what
 else the winning database is assigned to, and the databases behind it
 that supply no sample (ADR 0054).
 
-**Error-row cap**:
-How many error frames of each **bus-error episode** become trace rows
-— the first N (default 16, set per interface); the rest are only
+**Error-frame cap**:
+How many error frames of each **bus-error episode** reach a session
+and become trace rows — the first N (default 16, set per session on
+its `Subscribe` as `max_error_frames_per_episode`); the rest are only
 counted in the episode. It resets when the episode ends, so every
 blast gets its first N rows. Live captures and imports apply it alike,
 and a save writes the rows the trace holds.

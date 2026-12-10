@@ -997,8 +997,7 @@ class PythonCanChannel:
         Backends like PCAN copy the payload into a fixed-size ``c_ubyte``
         array (8 bytes for classic, 64 for FD) with a slice assignment
         whose left and right halves must agree in length. When they
-        don't — e.g. an FD frame with >8 bytes on a classic-mode bus, or
-        a frame whose ``dlc`` disagrees with ``len(data)`` — the bus
+        don't — e.g. an FD frame with >8 bytes on a classic-mode bus — the bus
         raises a bare ``ValueError("Can only assign sequence of same
         size")`` that's hard to interpret upstream. Reject here so the
         caller sees a precise ``TxRejected`` with the actual mismatch.
@@ -1023,12 +1022,6 @@ class PythonCanChannel:
                 f"payload {len(frame.data)} bytes exceeds {max_bytes}-byte "
                 f"limit ({'FD' if self._fd else 'classic'} bus "
                 f"{self.channel_id})",
-                reason=REFUSAL_INCOMPATIBLE,
-            )
-        if frame.dlc and frame.dlc != len(frame.data):
-            raise TxRejected(
-                f"dlc={frame.dlc} differs from data length "
-                f"{len(frame.data)} (bus {self.channel_id})",
                 reason=REFUSAL_INCOMPATIBLE,
             )
 

@@ -572,7 +572,9 @@ majority is the pulled cable), whether they struck while transmitting
 or receiving, and the error counters — while it is open and once more
 when it closes. Only the **first 16 error frames of each episode** become
 trace rows (**Error frames kept per bus-error episode**, an app setting
-sent to every interface at connect and again when it changes); the rest
+sent with every interface's subscribe and again when it changes, and
+governing only this app's session — another client on the same
+interface keeps its own); the rest
 are counted in the episode. The trace still shows each kept one as a row
 saying `Bus error`.
 
@@ -2487,7 +2489,10 @@ CAN bus (ADR 0021). Each connecting client `Subscribes` to the
 factory, the server allocates them a fresh participant
 (`virtual:bus0/p<n>` returned via `InterfaceAllocated`), and every
 transmit from one participant fans out as `Rx` frames to every other
-participant tagged with the sender's allocated id.
+participant, tagged with the sender's allocated id and naming the
+receiving participant in `recipient_id`. The factory is listed with
+`role: INTERFACE_ROLE_FACTORY`; a client decides to wait for an
+allocation from that role, never from the shape of the id.
 
 ```sh
 cargo run -p cannet-server -- debug vbus
@@ -2497,9 +2502,9 @@ cargo run -p cannet-server -- debug vbus
 
 Tunable via `--speed-bps` (arbitration-phase bit rate, default
 500 000) and `--fd-data-speed-bps` (data-phase bit rate for FD frames
-with BRS; `0` leaves the bus classic-only). Runtime reconfiguration
-goes through the wire's `ConfigureBus` envelope and takes effect on
-the next arbitration round. `--bind` defaults to loopback and, like
+with BRS; `0` leaves the bus classic-only). They are fixed for the
+server's lifetime: the virtual bus accepts a `ConfigureBus` envelope
+and ignores it. `--bind` defaults to loopback and, like
 `debug replay`, terminates no TLS by default — a routable bind needs
 `--insecure`, which this dev/test tooling keeps; the production proxy
 no longer has one (§ Running the production server). `--tls-dir <path>`
@@ -2511,10 +2516,9 @@ token, since these are unauthenticated dev/test tooling either way.
 **Bridges.** Any session may install a bridge with `AttachBridge {
 remote_address, interface_id, name }`. The server opens a session to
 the remote endpoint, subscribes to the named interface, and wires the
-resulting frame stream into the bus as a bridge participant. The new
-bridge is published as `virtual:bus0/bridge-<name>` and every open
-`WatchInterfaces` stream gets a fresh snapshot. `DetachBridge { name }`
-tears it down; the same `WatchInterfaces` push announces the removal.
+resulting frame stream into the bus as a bridge participant.
+`DetachBridge { name }` tears it down. A bridge is not an interface:
+the listing stays the factory alone.
 Pointing a bridge at another `cannet-server debug vbus`'s factory
 yields the **CAN-over-IP gateway shape**: traffic on one server fans
 out across the bridge to the other and vice-versa.
@@ -2523,10 +2527,11 @@ out across the bridge to the other and vice-versa.
 understands `InterfaceAllocated`: a `Subscription::factory(id, ch)`
 sends the factory subscribe, waits for the server's response, and
 surfaces the allocated participant id through
-`Subscription::effective_id()` on the resolved session. Frames the
-server fans out (tagged with each sender's allocated id) are routed
-back to the originating factory subscription by prefix-match so the
-caller's `channel` mapping holds.
+`Subscription::effective_id()` on the resolved session.
+`Subscription::for_interface` picks it from a listed interface's role.
+Frames the server fans out are routed to the subscription whose
+participant their `recipient_id` names, so the caller's `channel`
+mapping holds.
 
 **GUI integration (Phase 13 Step 7).** A *logical bus* (project
 state) routes from a *source* (a host-side data path) — see
@@ -2535,9 +2540,10 @@ schema (v6) carries three source kinds on each binding:
 
 - `kind: "remote"` — a `(server, interface)` on a remote
   `cannet-server` or the local sidecar. v5 entries migrate here.
-- `kind: "remote-virtual-bus"` — subscribe to a remote virtual-bus
-  server's factory id; the GUI uses the allocated participant id
-  when transmitting.
+- `kind: "remote-virtual-bus"` — a remote virtual-bus server's
+  factory. Any binding to an interface the server lists as a factory
+  subscribes as one, and the GUI transmits on the allocated
+  participant id.
 - `kind: "local-virtual-bus"` — bind to a virtual bus defined in
   `Project.local_virtual_buses` (id + name + bus_config + bridges).
   The Tauri host instantiates one `SharedBus` per definition on

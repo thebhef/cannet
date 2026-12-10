@@ -95,8 +95,8 @@ class CannetBus(can.BusABC):
 
     :param channel:
         The interface id the server publishes (``pcan:PCAN_USBBUS1``,
-        ``blf:0``, ``virtual:bus0``). A bare ``virtual:`` id is a
-        factory: subscribing allocates a fresh participant, and this
+        ``blf:0``, ``virtual:bus0``). An interface the server lists as a
+        factory allocates a fresh participant on subscribe, and this
         bus waits for the server to name it (ADR 0021).
     :param server:
         The server to open it on, named or as ``host:port``. Resolved

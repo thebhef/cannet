@@ -127,9 +127,9 @@ client whichever language is talking to it:
 - **`ConfigureBus` precedes the `Subscribe` it configures**, so a
   controller opens at the requested rate the first time round. Pass
   `bitrate=` / `fd=` / `data_bitrate=` to send one.
-- **A bare `virtual:` id is a factory** (ADR 0021): subscribing
-  allocates a fresh participant, and the bus waits for the server to
-  name it. `bus.allocated_id` is that name, and it is what transmits
+- **An interface the server lists as a factory** (ADR 0021):
+  subscribing allocates a fresh participant, and the bus waits for the
+  server to name it. `bus.allocated_id` is that name, and it is what transmits
   are addressed to.
 - **Your own transmits come back only when asked for.** The server
   reports each frame the bus carried for a session back to it as a

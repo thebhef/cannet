@@ -29,6 +29,10 @@ def test_configure_bus_is_sent_before_the_subscribe_it_configures() -> None:
     assert envelopes[0].configure_bus.interface_id == "pcan:PCAN_USBBUS1"
     assert envelopes[0].configure_bus.speed_bps == 500_000
     assert envelopes[1].subscribe.interface_id == "pcan:PCAN_USBBUS1"
+    # The subscribe is numbered so the Error or InterfaceAllocated that
+    # answers it says so; the configuration is not.
+    assert envelopes[1].request_id == session.SUBSCRIBE_REQUEST_ID
+    assert envelopes[0].request_id == 0
 
 
 def test_no_configuration_means_no_configure_bus_envelope() -> None:
@@ -54,35 +58,41 @@ def test_fd_carries_the_data_phase_rate_and_classic_leaves_it_zero() -> None:
     assert classic.fd_data_speed_bps == 0
 
 
-def test_a_bare_virtual_scheme_id_is_a_factory_and_waits_for_an_allocation() -> None:
-    # ADR 0021: subscribing to the factory allocates a participant and
-    # the server names it in an InterfaceAllocated envelope. The
-    # allocated ids and the bridges hang off it with a `/`, and those
-    # are ordinary interfaces that allocate nothing.
-    assert session.wants_allocation("virtual:bus0")
-    assert not session.wants_allocation("virtual:bus0/p1")
-    assert not session.wants_allocation("virtual:bus0/bridge-rig")
-    assert not session.wants_allocation("blf:0")
-    assert not session.wants_allocation("pcan:PCAN_USBBUS1")
+def test_the_listed_role_decides_whether_a_subscribe_allocates() -> None:
+    # ADR 0021: subscribing to a factory allocates a participant and the
+    # server names it in an InterfaceAllocated envelope. Ids are opaque,
+    # so the server's listing says which interface is a factory — not
+    # the shape of its id.
+    listed = [
+        pb.Interface(id="shared", role=pb.INTERFACE_ROLE_FACTORY),
+        pb.Interface(id="virtual:bus0", role=pb.INTERFACE_ROLE_CHANNEL),
+    ]
+    assert session.allocates_on(listed, "shared")
+    assert not session.allocates_on(listed, "virtual:bus0")
+    assert not session.allocates_on(listed, "unlisted")
 
 
 def test_a_subscription_takes_only_the_batches_addressed_to_it() -> None:
     # The whole addressing model rests on this: a session sees every
     # interface the server sends it, and must keep the one it named.
-    assert session.batch_belongs("blf:0", effective_id="blf:0", factory_id=None)
-    assert not session.batch_belongs("blf:1", effective_id="blf:0", factory_id=None)
+    assert session.batch_belongs(pb.FrameBatch(interface_id="blf:0"), "blf:0")
+    assert not session.batch_belongs(pb.FrameBatch(interface_id="blf:1"), "blf:0")
 
 
-def test_a_factory_subscription_takes_every_participant_on_its_bus() -> None:
+def test_a_factory_participant_takes_the_batches_delivered_to_it() -> None:
     # A virtual bus tags each fan-out batch with the *sender's*
-    # allocated id (ADR 0021), not the receiver's, so matching only the
-    # allocated id would deliver nothing at all.
-    belongs = {"effective_id": "virtual:bus0/p1", "factory_id": "virtual:bus0"}
-    assert session.batch_belongs("virtual:bus0/p1", **belongs)
-    assert session.batch_belongs("virtual:bus0/p2", **belongs)
-    assert session.batch_belongs("virtual:bus0/bridge-rig", **belongs)
-    assert not session.batch_belongs("virtual:bus1/p0", **belongs)
-    assert not session.batch_belongs("blf:0", **belongs)
+    # participant id and names the receiving participant in
+    # `recipient_id` (ADR 0021). The ids share nothing on purpose.
+    mine = "alpha"
+    assert session.batch_belongs(
+        pb.FrameBatch(interface_id="zeta", recipient_id=mine), mine
+    )
+    assert not session.batch_belongs(
+        pb.FrameBatch(interface_id="zeta", recipient_id="omega"), mine
+    )
+    assert not session.batch_belongs(
+        pb.FrameBatch(interface_id=mine, recipient_id="omega"), mine
+    )
 
 
 def test_the_three_per_frame_codes_are_the_ones_that_do_not_end_the_session() -> None:

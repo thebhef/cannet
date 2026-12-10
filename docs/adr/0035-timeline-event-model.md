@@ -219,7 +219,7 @@ Two consequences worth stating outright:
   *Amended by
   [ADR 0060](0060-a-bus-fault-is-an-episode-the-sidecar-reports.md):*
   the capture holds the first N error frames of each episode (the
-  error-row cap, applied by the sidecar at acquisition) and the episode
+  error-frame cap, applied by the sidecar at acquisition) and the episode
   counts the rest. Those rows are what a save writes, and
   the event is still not exported.
 - **The delivery path is shared and the storage is not.** Views read one

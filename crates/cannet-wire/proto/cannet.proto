@@ -1,45 +1,21 @@
 // ---------------------------------------------------------------------
-// Compatibility rule: the package name is the major version.
+// Compatibility rule: the package name is the major version (ADR 0059).
 //
-// (Deliberately above `syntax`, and not attached to the service below:
-// protoc folds a declaration's leading comments into every language's
-// generated docstrings, and this is a file-level rule, not a note about
-// one RPC.)
+// `cannet.v1` is part of every gRPC method path
+// (`/cannet.v1.CannetServer/Session`). There is no version field and
+// nothing is negotiated.
 //
-// `cannet.v1` is this protocol's major version, and it is baked into
-// every gRPC method path a client calls
-// (`/cannet.v1.CannetServer/Session`), so both peers state the major
-// they speak on every single request. There is no version field on the
-// wire and nothing is negotiated.
+// Inside a major, only additive changes are allowed: new messages,
+// fields, RPCs, `oneof` variants and enum values. A tag number is
+// immutable, a retired tag becomes `reserved`, and a field's type and
+// meaning never change. Anything else is a new package (`cannet.v2`),
+// served beside the old one for a deprecation window.
 //
-// Inside a major, only **additive** changes are allowed:
-//
-//   - new messages, new fields, new RPCs, new `oneof` variants, new
-//     enum values;
-//   - a tag number is immutable, and a tag that is retired becomes
-//     `reserved` so nothing can ever reuse it;
-//   - a field's type and its *meaning* never change. Re-purposing an
-//     existing field is a breaking change even when the bytes still
-//     parse — that is the case protobuf's own rules do not catch.
-//
-// A change that is not additive is a **new package** — `cannet.v2`,
-// with its own service — served beside `cannet.v1` for a deprecation
-// window, so a client that has not migrated keeps working instead of
-// being cut off on the day the server upgrades.
-//
-// A server states which packages it serves through `ServerInfo`
-// (`cannet_info.proto`). That service lives in its own unversioned
-// package precisely so that a server which has dropped `cannet.v1` can
-// still answer the question, and a client refused by it can say why.
-//
-// A peer inside a major can still be older than an additive change and
-// simply not know it. That is detected by feature probe, never by a
-// version: `ClockProbe` below is the pattern — send it, and read no
-// answer within the probe window as "this peer does not have it".
-//
-// `buf breaking` enforces the additive half of this rule in CI. The
-// decision, and what it means for a third-party client, are recorded in
-// ADR 0059.
+// A server lists the packages it serves through `ServerInfo`
+// (`cannet_info.proto`). A peer that predates an additive change is
+// detected by feature probe, never by version: send the new message and
+// read no answer within the probe window as "not supported"
+// (`ClockProbe` is the pattern).
 // ---------------------------------------------------------------------
 
 syntax = "proto3";
@@ -48,36 +24,22 @@ package cannet.v1;
 
 // CAN frame transport between cannet clients and servers.
 //
-// Three RPCs: `ListInterfaces` for an on-demand snapshot of the
-// interfaces a server provides, `WatchInterfaces` for a long-lived
-// subscription to changes in that set, and `Session` for a single
-// bidirectional Envelope stream. Frame movement is symmetric — either
-// side sends frames on a subscribed interface using the same wire
-// shape.
-//
-// Cyclic / scheduled emission is not modelled at the wire layer.
-// Sending on a cadence is a feature of the client transmit UI.
-//
-// Discovery: see ADR 0016. `ListInterfaces` (pull) and
-// `WatchInterfaces` (subscribe) are two views of the same interface
-// set. Whether `WatchInterfaces` ever pushes past its initial snapshot
-// is the server's choice: it owns change detection, and a server that
-// cannot cheaply detect changes (e.g. where enumeration contends with
-// active traffic) may emit the snapshot once and rely on clients
-// re-pulling `ListInterfaces`. Clients must not assume every change is
-// pushed.
+// `ListInterfaces` and `WatchInterfaces` are two views of the same
+// interface set (ADR 0016); `Session` carries everything else on one
+// bidirectional Envelope stream. Either side sends frames on a
+// subscribed interface with the same wire shape.
 service CannetServer {
-  // Stateless query: what CAN interfaces does this server expose?
+  // Snapshot of the CAN interfaces this server exposes.
   rpc ListInterfaces(ListInterfacesRequest) returns (InterfaceList);
 
-  // Long-lived subscription: emits a snapshot on subscribe, then a
-  // fresh snapshot every time the server's view of its interfaces
-  // changes. The server decides when its view changed; the client
-  // just receives. Closing the stream ends the subscription.
+  // Emits a snapshot on subscribe, then may emit a fresh snapshot when
+  // the server's view of its interfaces changes. A server is not
+  // required to push changes; clients must not assume every change is
+  // pushed and may re-pull `ListInterfaces`.
   rpc WatchInterfaces(WatchInterfacesRequest) returns (stream InterfaceList);
 
-  // A single bidirectional stream of Envelopes for the lifetime of a
-  // client session. Closing the stream ends the session.
+  // One bidirectional Envelope stream per client session. Closing the
+  // stream ends the session.
   rpc Session(stream Envelope) returns (stream Envelope);
 }
 
@@ -90,142 +52,144 @@ message InterfaceList {
 }
 
 message Interface {
-  // Stable, human-readable identifier. Persistable to project files.
+  // The interface's identifier, chosen by the server to be meaningful
+  // to a user. Opaque to a client: compare it only for equality, never
+  // parse it. Stable across server restarts as far as the backend
+  // allows, best effort: an adapter moved to another port may come back
+  // under a different id. The participants a `FACTORY` allocates are
+  // not listed; each is named by the `InterfaceAllocated` that created
+  // it.
   string id = 1;
-  // Display label for UI rendering.
+  // Human-readable label.
   string display_name = 2;
   // Whether this interface accepts CAN FD frames.
   bool fd_capable = 3;
 
-  // ---- Adapter identity (all optional) ----
-  //
-  // What the vendor's own enumeration says about the hardware behind
-  // this interface. Every field is optional because every backend
-  // exposes a different subset and some expose none at all: a peer
-  // sends a field only when it read one, and a reader renders an
-  // absent field as absent. Never a placeholder, never a guess — a
-  // readout that invents a firmware version is worse than one that
-  // admits it does not know.
+  // Adapter identity. Each field is sent only when the backend reported
+  // it, never as a placeholder; a reader takes an absent field as
+  // unknown.
 
-  // The driver stack this interface was enumerated through, e.g.
-  // `PCAN-Basic` or `Vector XL Driver Library`. A fact about the
-  // producer's own path to the device rather than a device readback,
-  // which is why it can be present where every other field is absent.
+  // The driver stack the interface was enumerated through, e.g.
+  // `PCAN-Basic`.
   optional string driver_name = 4;
-  // Version of that driver stack, as the driver itself reports it.
+  // That driver stack's version, as it reports it.
   optional string driver_version = 5;
-  // Version of the firmware running on the device, where the driver
-  // exposes one.
+  // Device firmware version.
   optional string firmware_version = 6;
-  // Hardware serial number of the device, where the driver exposes one.
+  // Device serial number.
   optional string serial_number = 7;
+
+  // What a `Subscribe` to this interface does.
+  InterfaceRole role = 8;
 }
 
-// A multiplexed message exchanged on the Session stream. Either peer
-// may send any variant; envelope direction is by convention
-// (see ADR 0021 § Wire-protocol additions for the virtual-bus
-// envelopes).
+enum InterfaceRole {
+  // Unset or unknown to the reader: it cannot tell what a `Subscribe`
+  // does.
+  INTERFACE_ROLE_UNSPECIFIED = 0;
+  // A single interface: `Subscribe` delivers its frames, and frames
+  // are sent and received under its own id.
+  INTERFACE_ROLE_CHANNEL = 1;
+  // A shared bus (ADR 0021): every `Subscribe` allocates a new
+  // participant on it, answered by `InterfaceAllocated` with the
+  // participant's id. The session transmits under that id; frames from
+  // the bus's other participants arrive tagged with the sender's id and
+  // name the receiving participant in `FrameBatch.recipient_id`.
+  INTERFACE_ROLE_FACTORY = 2;
+}
+
+// One message on the Session stream. Either peer may send any variant;
+// the direction noted on each is the convention. A receiver ignores a
+// variant it does not know or does not expect, and an envelope with no
+// body.
 message Envelope {
-  // Never assigned. Tag 9 was skipped when the virtual-bus variants
-  // were numbered; reserving it keeps the hole a hole, so a later
-  // addition cannot pick it up and collide with anything an old peer
-  // might once have sent there.
   reserved 9;
+
+  // Set non-zero by a client on a command it wants to correlate. A
+  // server copies it onto the `Error` or `InterfaceAllocated` that
+  // answers that envelope; 0 means no correlation. Success is never
+  // acknowledged.
+  uint64 request_id = 17;
 
   oneof body {
     Subscribe subscribe = 1;
     Unsubscribe unsubscribe = 2;
     FrameBatch frame_batch = 3;
     Error error = 4;
-    // Out-of-band structured log message (ADR 0014) — distinct from
-    // Error (Error still ends the session). The host bridges these
-    // into its local log bus; vendor sidecars consume them.
+    // Informational log message (ADR 0014); the session continues.
     LogMessage log = 5;
 
-    // ---- Virtual-bus additions (ADR 0021) ----
-
-    // client → server. Set / change the bus configuration of the
-    // named interface. Applied to a virtual-bus factory it
-    // reconfigures the bus; applied to a bridge or physical
-    // interface it reconfigures the underlying controller.
+    // client → server. Set the bus configuration of an interface.
     ConfigureBus configure_bus = 6;
-    // server → client. Returned in response to a Subscribe against
-    // a virtual-bus factory: tells the client which allocated
-    // participant id was created for it.
+    // server → client. The participant id allocated for a Subscribe
+    // against a virtual-bus factory (ADR 0021).
     InterfaceAllocated interface_allocated = 7;
-    // server → client. Controller fault-confinement state change
-    // (Active / Passive / Bus-off transitions per ISO 11898-1, plus
-    // TEC/REC), delivered by a hardware server to its subscribers.
+    // server → client. Controller state and error counters.
     InterfaceState interface_state = 8;
-    // client → server. Install a bridge from the named local
-    // interface to a remote (address, interface_id) endpoint.
+    // client → server. Install a bridge to a remote interface.
     AttachBridge attach_bridge = 10;
-    // client → server. Tear down a previously installed bridge by
-    // name.
+    // client → server. Tear down a bridge by name.
     DetachBridge detach_bridge = 11;
 
-    // ---- Clock probe ----
-    //
-    // Additive: a peer built before these variants existed parses the
-    // envelope and sees no body, so it simply never answers. A client
-    // that gets no reply within its probe window reports the peer as
-    // not supporting the exchange rather than waiting on it.
-    //
     // client → server.
     ClockProbe clock_probe = 12;
     // server → client, one per ClockProbe.
     ClockReply clock_reply = 13;
 
-    // ---- Bus-fault reporting (ADR 0060) ----
-    //
-    // A bus fault is an episode the sidecar reports on the control
-    // lane, not a stream of error-frame rows; a refused transmit is
-    // summarised, not sent one envelope per frame; a lost frame batch
-    // is named. All three are server → client.
+    // Bus-fault reporting (ADR 0060), all server → client.
 
-    // server → client. One bus-error episode, open or closed.
+    // One bus-error episode, open or closed.
     BusErrorEpisode bus_error_episode = 14;
-    // server → client. Refused-transmit summary for one interface.
+    // Refused-transmit summary for one interface.
     TxRefusals tx_refusals = 15;
-    // server → client. Frames evicted from the bounded data lane.
+    // Frames evicted from the bounded data lane.
     FramesDropped frames_dropped = 16;
   }
 }
 
+// Starts delivery of an interface's frames to this session. On a
+// `CHANNEL` the session already holds, a repeat Subscribe updates
+// `max_error_frames_per_episode` and nothing else; on a `FACTORY`,
+// every Subscribe allocates a new participant.
 message Subscribe {
   string interface_id = 1;
+  // At most this many error frames of each bus-error episode reach this
+  // session as frames; every one is still counted in the episode's
+  // `BusErrorEpisode.count` (ADR 0060). Per session: other sessions on
+  // the same interface are unaffected. Unset means the server's default
+  // (16). A server that counts no bus-error episodes (a replay, a
+  // virtual bus) forwards every error frame and ignores it.
+  optional uint32 max_error_frames_per_episode = 2;
 }
 
 message Unsubscribe {
   string interface_id = 1;
 }
 
-// A batch of CAN frames originating on a single interface.
-//
-// FrameBatch is the only frame-carrying envelope variant — single
-// frames travel as a batch of size one. The batching policy (max
-// frames per batch, max latency) is a sender-side concern; the
-// receiver simply unbatches.
+// A batch of CAN frames on one interface. The only frame-carrying
+// variant: a single frame is a batch of one. Batching policy is the
+// sender's; the receiver simply unbatches.
 message FrameBatch {
   string interface_id = 1;
   repeated Frame frames = 2;
+  // server → client. Set only on a batch delivered to a participant of
+  // a `FACTORY`: the receiving participant's allocated id, while
+  // `interface_id` is the participant that sent it. Empty otherwise.
+  string recipient_id = 3;
 }
 
 message Frame {
-  // When the frame happened, in nanoseconds since the Unix epoch, on
-  // the producing host's wall clock. Not monotonic and not mapped by
-  // the receiver: every producer on this wire stamps on that one
-  // scale, which is what lets frames from different sources share a
-  // timeline. Clients that need to know how far the producing host's
-  // clock is from their own measure it with ClockProbe / ClockReply.
+  // Nanoseconds since the Unix epoch on the producing host's wall
+  // clock. Every producer stamps on this scale and the receiver does
+  // not remap it; ClockProbe measures the producer's clock offset.
   uint64 timestamp_ns = 1;
   // CAN identifier (raw bits).
   uint32 can_id = 2;
   // True for 29-bit extended ids; false for 11-bit standard.
   bool extended = 3;
-  // Rx: received from the bus. Tx: a frame this side transmitted —
-  // on a frame the server sends, the driver's echo of a transmit the
-  // bus carried; on a frame the client sends, the frame to transmit.
+  // Rx: received from the bus. Tx: on a frame the server sends, the
+  // driver's echo of a transmit the bus carried; on a frame the client
+  // sends, the frame to transmit.
   Direction direction = 4;
   FrameKind kind = 5;
   // Payload bytes. Empty for Remote and Error kinds. Length implies
@@ -253,21 +217,13 @@ enum FrameKind {
   FRAME_KIND_ERROR = 4;
 }
 
-// Out-of-band structured log message (ADR 0014) reported by either
-// peer on the Session stream. Distinct from Error — Error still ends
-// the session; a LogMessage is informational / advisory and the
-// session continues normally. The host bridges incoming wire log
-// messages into its local System Messages bus.
+// Informational log message from either peer (ADR 0014). Unlike
+// `CODE_BUSY`, it never ends the session.
 message LogMessage {
-  // When the sender emitted this message, in nanoseconds since the
-  // Unix epoch, on the sender's wall clock — the same scale as
-  // Frame.timestamp_ns. The receiver displays it as sent; no clock
-  // mapping is applied.
+  // Sender's emit time, same scale as `Frame.timestamp_ns`.
   uint64 timestamp_ns = 1;
   LogLevel level = 2;
-  // Short stable source tag. Wire convention: vendor sidecars send
-  // their tag prefixed with "sidecar:" (e.g. "sidecar:peak"); a server
-  // can pick any short identifier.
+  // Short stable tag naming the producer, e.g. `sidecar:peak`.
   string source = 3;
   // Human-readable message body.
   string message = 4;
@@ -280,68 +236,60 @@ enum LogLevel {
   LOG_LEVEL_ERROR = 3;
 }
 
-// Out-of-band error reported by either peer on the Session stream.
+// Error reported by either peer. Only `CODE_BUSY` ends the session:
+// its sender closes the stream after it. Every other code refuses one
+// request or frame, and the stream stays open.
 message Error {
   Code code = 1;
   // Human-readable detail. Optional.
   string message = 2;
+  // The interface the error concerns, when it concerns one.
+  optional string interface_id = 3;
 
   enum Code {
     CODE_UNSPECIFIED = 0;
-    // The interface_id named by Subscribe / Unsubscribe / FrameBatch
-    // is not exposed by this server.
+    // The named interface_id is not exposed by this server, or could
+    // not be opened.
     CODE_UNKNOWN_INTERFACE = 1;
     // A FrameBatch arrived for an interface this peer has not
     // subscribed to.
     CODE_NOT_SUBSCRIBED = 2;
-    // A transmit was rejected — read-only source, bus-off, etc.
+    // A transmit was rejected by a server that does not transmit on
+    // this interface (e.g. a read-only replay). A server that does
+    // transmit reports refusals as `TxRefusals` instead.
     CODE_TX_REJECTED = 3;
-    // Server already has a connected client (single-client server
-    // restriction).
+    // The server already has a connected client.
     CODE_BUSY = 4;
-    // A transmit on a virtual-bus participant reached zero recipients
-    // (no other subscriber acknowledged the frame). See ADR 0021.
+    // A transmit on a virtual-bus participant reached no other
+    // subscriber (ADR 0021).
     CODE_NO_ACKNOWLEDGER = 5;
   }
 }
 
-// Bus configuration set/change envelope (ADR 0021). Applies to a
-// virtual-bus factory, a bridge id, or a physical interface id; the
-// addressed server routes accordingly.
+// Bus configuration for one interface (ADR 0021). A client resends it
+// whenever the configuration changes.
 message ConfigureBus {
-  // Which interface the configuration applies to. May be a
-  // virtual-bus factory id (reconfigures the bus), a bridge id
-  // (reconfigures the underlying controller), or a physical
-  // interface id (reconfigures the controller).
+  // The interface whose controller to configure. A server with no
+  // controller behind the interface (a replay, a virtual bus) accepts
+  // the envelope and ignores it.
   string interface_id = 1;
   // Arbitration-phase bit rate, in bits per second.
   uint64 speed_bps = 2;
   // Data-phase bit rate for CAN FD frames with BRS set, in bits per
-  // second. 0 means "unset" (classic-only buses).
+  // second. 0 means unset (classic-only buses).
   uint64 fd_data_speed_bps = 3;
   // Whether the interface accepts CAN FD frames.
   bool fd_enabled = 4;
-  // The error-row cap for this interface's session (ADR 0060 rule 2):
-  // the sidecar forwards at most this many error frames of each
-  // bus-error episode as trace rows and only counts the rest, resetting
-  // when the episode closes. Chosen over `Subscribe` because that
-  // message carries nothing but the interface id, while `ConfigureBus`
-  // already is the per-interface session configuration a client
-  // resends on change — exactly the lifecycle the cap needs ("at open
-  // and on change"). Unset means the server's default (16).
-  optional uint32 error_row_cap = 5;
 }
 
 // Server's response to a Subscribe against a virtual-bus factory: the
-// freshly allocated participant id (ADR 0021).
+// allocated participant id (ADR 0021).
 message InterfaceAllocated {
   string interface_id = 1;
 }
 
-// Bridge controller-state change. Pushed by the server to every
-// session subscribed to the bridge id; mirrors the underlying
-// controller's ISO 11898-1 fault-confinement state, or reports that
-// the driver can no longer reach the interface at all.
+// Controller state of an interface, sent to every session subscribed
+// to it. Republished every second even when unchanged (ADR 0060).
 message InterfaceState {
   string interface_id = 1;
   ControllerState state = 2;
@@ -349,28 +297,12 @@ message InterfaceState {
   uint32 tec = 3;
   // ISO 11898-1 Receive Error Counter.
   uint32 rec = 4;
-  // Receive overruns the driver has reported on this interface since it
-  // was opened: occasions on which frames reached the controller and
-  // did not reach the producer. Not a fault-confinement reading — it
-  // rides this message because it answers the same question, what the
-  // driver has to say about this interface.
-  //
-  // A count of **reports, not of lost frames**. No vendor says how many
-  // frames an overrun swallowed; PEAK sets a bit in its status word and
-  // Vector sets a flag on an event, and neither carries a quantity. A
-  // producer that counted anything else here would be inventing one.
-  //
-  // Optional because zero and absent are different answers, and this is
-  // the one number that says whether a trace is the whole of what the
-  // bus sent. A backend that reports no such thing at all omits the
-  // field; a reader that rendered that as 0 would claim a completeness
-  // nobody measured.
+  // Receive-overrun reports from the driver since the interface was
+  // opened. A count of reports, not of lost frames. Absent when the
+  // backend does not report overruns; a reader must not read absent
+  // as 0.
   optional uint64 rx_overruns = 5;
-  // When this reading was taken, nanoseconds since the Unix epoch on
-  // the producer's wall clock (the same scale as `Frame.timestamp_ns`).
-  // Published every second even when nothing has changed (ADR 0060
-  // rule 5), so a receiver can tell a reading that has stopped arriving
-  // from one that is simply unchanged.
+  // When this reading was taken, same scale as `Frame.timestamp_ns`.
   uint64 as_of_ns = 6;
 }
 
@@ -379,43 +311,31 @@ enum ControllerState {
   CONTROLLER_STATE_ACTIVE = 1;
   CONTROLLER_STATE_PASSIVE = 2;
   CONTROLLER_STATE_BUS_OFF = 3;
-  // Not an ISO 11898-1 fault-confinement state: the driver can no
-  // longer reach this interface at all — the device was removed, or
-  // its handle was invalidated — so the controller is reporting
-  // nothing rather than reporting that it is unwell. A peer that does
-  // not know this value treats it as unrecognised and reports no
-  // state, which is the honest degradation.
+  // The driver can no longer reach the interface (device removed or
+  // handle invalidated). A peer that does not know this value reports
+  // no state.
   CONTROLLER_STATE_UNAVAILABLE = 4;
-  // Either error counter is above 95 but neither has reached 128. Not
-  // one of ISO 11898-1's three confinement states — the controller is
-  // still error-active — but it is the warning limit the standard
-  // defines on the way to error-passive, and every vendor's status
-  // word reports it. Without it a fault that never gets past the
-  // warning limit is indistinguishable from a healthy bus.
+  // Error-active, but either error counter is at or above the
+  // ISO 11898-1 warning limit (96) and both are below 128.
   CONTROLLER_STATE_WARNING = 5;
 }
 
-// One bus-error episode on an interface (ADR 0060 rule 1): the
-// sidecar's own account of a fault, counted at the source rather than
-// forwarded as a row per error frame. An episode opens at an error
-// frame and closes after 1 s without one; an open episode is
-// republished at the state cadence and once more when it closes
-// (ADR 0060 rule 5).
+// One bus-error episode on an interface (ADR 0060). An episode opens
+// at an error frame and closes after 1 s without one. An open episode
+// is republished at the state cadence, and once more when it closes.
 message BusErrorEpisode {
   string interface_id = 1;
-  // This episode's ordinal on `interface_id`, so a reader can tell
-  // which closing report folds into which successor if closed
-  // episodes back up behind a stalled reader (ADR 0060 rule 3).
+  // Ordinal of this episode on `interface_id`.
   uint64 seq = 2;
-  // Hardware timestamps of the first and latest error in this episode,
-  // on the frames' clock — the same scale as `Frame.timestamp_ns`.
+  // First and latest error in the episode, same scale as
+  // `Frame.timestamp_ns`.
   uint64 first_ns = 3;
   uint64 last_ns = 4;
   // Error frames counted in this episode.
   uint64 count = 5;
   ErrorKindCounts count_by_kind = 6;
-  // Errors detected while this side was transmitting / receiving,
-  // where the vendor says which.
+  // Errors detected while transmitting / receiving, where the vendor
+  // says which.
   uint64 tx_count = 7;
   uint64 rx_count = 8;
   // The error counters as of `last_ns`.
@@ -425,12 +345,8 @@ message BusErrorEpisode {
   bool open = 11;
 }
 
-// Per-kind error-frame counts within one `BusErrorEpisode` (ADR 0060
-// rule 1). What each vendor can tell apart: PEAK decodes `bit`, `form`,
-// `stuff`, `other` and `ack` from the error frame's id and bit
-// position; Vector FD decodes its error event's `errorCode`; Vector
-// classic and Kvaser cannot distinguish a kind at all, so every error
-// of theirs counts as `unknown`.
+// Per-kind error-frame counts within one `BusErrorEpisode`. An error
+// whose kind the backend cannot tell counts as `unknown`.
 message ErrorKindCounts {
   uint64 ack = 1;
   uint64 bit = 2;
@@ -441,21 +357,20 @@ message ErrorKindCounts {
   uint64 unknown = 7;
 }
 
-// A refused-transmit summary for one interface (ADR 0060 rule 4):
-// never one envelope per refused frame. Published at most about four
-// times a second per interface while refusals continue.
+// Refused-transmit summary for one interface (ADR 0060), sent at most
+// about four times a second while refusals continue — never one per
+// refused frame.
 message TxRefusals {
   string interface_id = 1;
   TxRefusalReason reason = 2;
-  // Refused sends counted since the previous report.
+  // Refused sends since the previous report.
   uint64 count = 3;
   uint64 first_ns = 4;
   uint64 last_ns = 5;
   // The driver's own text for the latest refusal, where it gave one.
   string last_message = 6;
-  // Transmit-queue flushes counted since the previous report (ADR 0060
-  // rule 7: a queue that has accepted nothing for 1 s is flushed), and
-  // when the latest one happened.
+  // Transmit-queue flushes since the previous report, and when the
+  // latest happened.
   uint64 flush_count = 7;
   uint64 last_flush_ns = 8;
 }
@@ -469,12 +384,8 @@ enum TxRefusalReason {
   TX_REFUSAL_REASON_OTHER = 5;
 }
 
-// Frames evicted from the bounded data lane (ADR 0060 rule 3): the
-// data lane holds about one second of frames per interface, and on
-// overflow the oldest whole batches are dropped rather than the
-// newest, or the receive thread blocked. Names the frames lost and the
-// span they covered; the host records a dropped-frames gap on that
-// bus's timeline.
+// Frames evicted from the bounded data lane (ADR 0060): the count and
+// the span they covered.
 message FramesDropped {
   string interface_id = 1;
   uint64 count = 2;
@@ -483,53 +394,39 @@ message FramesDropped {
 }
 
 // Install a bridge whose RX feeds from, and TX forwards to, an
-// interface on a remote wire endpoint (ADR 0021). `name` is an
-// optional stable label used by `DetachBridge` and to derive the
-// bridge's listed interface id; if empty the server picks one.
+// interface on a remote endpoint (ADR 0021). `name` labels the bridge
+// for `DetachBridge` and its listed interface id; if empty the server
+// picks one.
 message AttachBridge {
   string remote_address = 1;
   string interface_id = 2;
   string name = 3;
 }
 
-// Tear down a previously installed bridge by name (ADR 0021).
+// Tear down a bridge by name (ADR 0021).
 message DetachBridge {
   string name = 1;
 }
 
-// Client → server clock probe: the first of the four timestamps in the
-// SNTP exchange (RFC 4330 § 5), carried on this stream rather than on
-// NTP's own UDP transport.
-//
-// A server answers each probe with exactly one ClockReply. Answering
-// is the job of whichever process stamps the frames a client will
-// receive — the clock being measured is the stamping clock, so a
-// relaying intermediary forwards the probe rather than answering it.
+// Client → server clock probe: t1 of the SNTP exchange (RFC 4330 § 5).
+// The process that stamps the frames answers it; a relaying
+// intermediary forwards the probe rather than answering.
 message ClockProbe {
   // Client's transmit time, nanoseconds since the Unix epoch on the
-  // client's wall clock. The server echoes it back untouched; it is
-  // the client's own correlation handle, so the wire needs no
-  // request id.
+  // client's clock. Echoed back untouched; it is the correlation
+  // handle.
   uint64 t1 = 1;
 }
 
 // Server → client answer to one ClockProbe. With the client's receive
-// time t4, sampled when this envelope arrives, the four stamps give
-// the offset θ = ((t2−t1) + (t3−t4)) / 2 and the round-trip delay
-// δ = (t4−t1) − (t3−t2) of RFC 4330 § 5.
-//
-// All three are nanoseconds since the Unix epoch, and t1 is on the
-// *client's* clock while t2 and t3 are on the server's — so the
-// differences are computed in signed wide arithmetic, never as
-// unsigned subtraction.
+// time t4: offset θ = ((t2−t1) + (t3−t4)) / 2, round-trip delay
+// δ = (t4−t1) − (t3−t2). t1 is on the client's clock and t2/t3 on the
+// server's, so compute in signed arithmetic.
 message ClockReply {
-  // The probe's t1, echoed unchanged.
+  // The probe's t1, unchanged.
   uint64 t1 = 1;
-  // Server's receive time, on the same wall clock it stamps frames
-  // and log messages with.
+  // Server's receive time, on the clock it stamps frames with.
   uint64 t2 = 2;
-  // Server's transmit time, on that same clock. Stamped as late as
-  // the server can manage, so (t3−t2) accounts for its own handling
-  // time and leaves δ measuring the network.
+  // Server's transmit time, stamped as late as possible.
   uint64 t3 = 3;
 }

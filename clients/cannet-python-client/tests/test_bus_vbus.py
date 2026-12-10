@@ -12,6 +12,8 @@ import can
 import pytest
 
 from cannet_python_client import CannetBus
+from cannet_python_client.session import Session, SessionError
+from cannet_python_client.trust import resolve
 
 FACTORY = "virtual:bus0"
 
@@ -48,7 +50,7 @@ def test_a_factory_id_waits_for_the_participant_the_server_allocates(bus) -> Non
     # InterfaceAllocated naming the participant, and that id — not the
     # factory id — is what transmits are addressed to.
     assert bus.allocated_id is not None
-    assert bus.allocated_id.startswith(f"{FACTORY}/")
+    assert bus.allocated_id != FACTORY
     assert bus.allocated_id in bus.channel_info
 
 
@@ -133,7 +135,7 @@ def test_subscribing_to_an_interface_the_server_does_not_have_raises(
     # on a reply that may never come.
     with (
         can.Bus(interface="cannet", channel="ghost:0", server=vbus_server) as bus,
-        pytest.raises(can.CanOperationError),
+        pytest.raises(can.CanOperationError, match="ghost:0"),
     ):
         bus.recv(timeout=5.0)
 
@@ -141,11 +143,12 @@ def test_subscribing_to_an_interface_the_server_does_not_have_raises(
 def test_a_factory_subscribe_that_the_server_refuses_fails_at_construction(
     vbus_server: str,
 ) -> None:
-    # A factory id *is* acknowledged — the constructor is already
+    # A factory subscribe *is* acknowledged — the constructor is already
     # waiting for the allocation, so an error arriving instead of one
-    # has somewhere to go.
-    with pytest.raises(can.CanInitializationError):
-        can.Bus(interface="cannet", channel="virtual:ghost", server=vbus_server)
+    # has somewhere to go. The server lists no `ghost`, so the caller
+    # asks for the allocation explicitly.
+    with pytest.raises(SessionError):
+        Session(resolve(vbus_server), "ghost", allocates=True)
 
 
 def test_a_server_nothing_is_stored_for_is_refused_at_construction() -> None:

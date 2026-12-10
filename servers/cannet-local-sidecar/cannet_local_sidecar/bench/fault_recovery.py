@@ -506,7 +506,6 @@ class Bench:
             can_id=can_id,
             kind=pb.FRAME_KIND_FD if fd_frame else pb.FRAME_KIND_CLASSIC,
             data=data,
-            dlc=length,
             brs=fd_frame,
         )
         return pb.Envelope(
