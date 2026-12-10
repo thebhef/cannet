@@ -263,8 +263,10 @@ async fn session_is_gated() {
 
     let (tx, rx) = mpsc::channel::<Envelope>(8);
     tx.send(Envelope {
+        request_id: 0,
         body: Some(Body::Subscribe(Subscribe {
             interface_id: VIRTUAL_BUS_FACTORY_ID.into(),
+            max_error_frames_per_episode: None,
         })),
     })
     .await

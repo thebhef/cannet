@@ -160,6 +160,7 @@ pub fn proto_to_frame(
 pub fn batch_to_proto(interface_id: String, frames: &[CanFrame]) -> proto::FrameBatch {
     proto::FrameBatch {
         interface_id,
+        recipient_id: String::new(),
         frames: frames.iter().map(frame_to_proto).collect(),
     }
 }

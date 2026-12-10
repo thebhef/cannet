@@ -142,6 +142,8 @@ def test_watch_does_not_repoll_hotplug_but_explicit_list_reflects_it() -> None:
     listed = svc.ListInterfaces(pb.ListInterfacesRequest(), ctx)
     assert [i.id for i in listed.interfaces] == ["can0", "can1"]
     assert listed.interfaces[1].fd_capable is True
+    # Each hardware channel is a CHANNEL, never a factory.
+    assert {i.role for i in listed.interfaces} == {pb.INTERFACE_ROLE_CHANNEL}
 
     # The drain thread is still parked inside the generator; cancelling
     # wakes it so the daemon exits cleanly at teardown.

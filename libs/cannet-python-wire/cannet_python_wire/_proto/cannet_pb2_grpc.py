@@ -28,24 +28,10 @@ if _version_not_supported:
 class CannetServerStub:
     """CAN frame transport between cannet clients and servers.
 
-    Three RPCs: `ListInterfaces` for an on-demand snapshot of the
-    interfaces a server provides, `WatchInterfaces` for a long-lived
-    subscription to changes in that set, and `Session` for a single
-    bidirectional Envelope stream. Frame movement is symmetric — either
-    side sends frames on a subscribed interface using the same wire
-    shape.
-
-    Cyclic / scheduled emission is not modelled at the wire layer.
-    Sending on a cadence is a feature of the client transmit UI.
-
-    Discovery: see ADR 0016. `ListInterfaces` (pull) and
-    `WatchInterfaces` (subscribe) are two views of the same interface
-    set. Whether `WatchInterfaces` ever pushes past its initial snapshot
-    is the server's choice: it owns change detection, and a server that
-    cannot cheaply detect changes (e.g. where enumeration contends with
-    active traffic) may emit the snapshot once and rely on clients
-    re-pulling `ListInterfaces`. Clients must not assume every change is
-    pushed.
+    `ListInterfaces` and `WatchInterfaces` are two views of the same
+    interface set (ADR 0016); `Session` carries everything else on one
+    bidirectional Envelope stream. Either side sends frames on a
+    subscribed interface with the same wire shape.
     """
 
     def __init__(self, channel):
@@ -74,46 +60,32 @@ class CannetServerStub:
 class CannetServerServicer:
     """CAN frame transport between cannet clients and servers.
 
-    Three RPCs: `ListInterfaces` for an on-demand snapshot of the
-    interfaces a server provides, `WatchInterfaces` for a long-lived
-    subscription to changes in that set, and `Session` for a single
-    bidirectional Envelope stream. Frame movement is symmetric — either
-    side sends frames on a subscribed interface using the same wire
-    shape.
-
-    Cyclic / scheduled emission is not modelled at the wire layer.
-    Sending on a cadence is a feature of the client transmit UI.
-
-    Discovery: see ADR 0016. `ListInterfaces` (pull) and
-    `WatchInterfaces` (subscribe) are two views of the same interface
-    set. Whether `WatchInterfaces` ever pushes past its initial snapshot
-    is the server's choice: it owns change detection, and a server that
-    cannot cheaply detect changes (e.g. where enumeration contends with
-    active traffic) may emit the snapshot once and rely on clients
-    re-pulling `ListInterfaces`. Clients must not assume every change is
-    pushed.
+    `ListInterfaces` and `WatchInterfaces` are two views of the same
+    interface set (ADR 0016); `Session` carries everything else on one
+    bidirectional Envelope stream. Either side sends frames on a
+    subscribed interface with the same wire shape.
     """
 
     def ListInterfaces(self, request, context):
-        """Stateless query: what CAN interfaces does this server expose?
+        """Snapshot of the CAN interfaces this server exposes.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def WatchInterfaces(self, request, context):
-        """Long-lived subscription: emits a snapshot on subscribe, then a
-        fresh snapshot every time the server's view of its interfaces
-        changes. The server decides when its view changed; the client
-        just receives. Closing the stream ends the subscription.
+        """Emits a snapshot on subscribe, then may emit a fresh snapshot when
+        the server's view of its interfaces changes. A server is not
+        required to push changes; clients must not assume every change is
+        pushed and may re-pull `ListInterfaces`.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def Session(self, request_iterator, context):
-        """A single bidirectional stream of Envelopes for the lifetime of a
-        client session. Closing the stream ends the session.
+        """One bidirectional Envelope stream per client session. Closing the
+        stream ends the session.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -148,24 +120,10 @@ def add_CannetServerServicer_to_server(servicer, server):
 class CannetServer:
     """CAN frame transport between cannet clients and servers.
 
-    Three RPCs: `ListInterfaces` for an on-demand snapshot of the
-    interfaces a server provides, `WatchInterfaces` for a long-lived
-    subscription to changes in that set, and `Session` for a single
-    bidirectional Envelope stream. Frame movement is symmetric — either
-    side sends frames on a subscribed interface using the same wire
-    shape.
-
-    Cyclic / scheduled emission is not modelled at the wire layer.
-    Sending on a cadence is a feature of the client transmit UI.
-
-    Discovery: see ADR 0016. `ListInterfaces` (pull) and
-    `WatchInterfaces` (subscribe) are two views of the same interface
-    set. Whether `WatchInterfaces` ever pushes past its initial snapshot
-    is the server's choice: it owns change detection, and a server that
-    cannot cheaply detect changes (e.g. where enumeration contends with
-    active traffic) may emit the snapshot once and rely on clients
-    re-pulling `ListInterfaces`. Clients must not assume every change is
-    pushed.
+    `ListInterfaces` and `WatchInterfaces` are two views of the same
+    interface set (ADR 0016); `Session` carries everything else on one
+    bidirectional Envelope stream. Either side sends frames on a
+    subscribed interface with the same wire shape.
     """
 
     @staticmethod

@@ -12,7 +12,7 @@ session's two lanes got.
 - The first test runs the 2026-10-04 bench load (and twice its error
   rate) with and without refusals, and asserts the fault model's
   bounds: every error frame is counted into an episode while at most
-  the error-row cap of them arrive as rows; refusals arrive as
+  the error-frame cap of them arrive as frames; refusals arrive as
   summaries at no more than about 4 Hz per interface and add up to what
   the channel refused; the control lane never holds more than its keys;
   the data lane never more than its cap.
@@ -348,7 +348,7 @@ def test_a_fault_stays_bounded_and_counted_end_to_end(
         # episode arrives as rows (rule 2). The final report can trail
         # the last frames by a poll.
         assert r["episode_count"] >= 0.95 * r["produced"], label
-        cap = ep._DEFAULT_ERROR_ROW_CAP
+        cap = ep._DEFAULT_MAX_ERROR_FRAMES_PER_EPISODE
         assert r["rows_total"] <= cap * max(1, r["episodes"]), label
         # The lanes are bounded (rule 3).
         assert r["control_peak"] <= _control_lane_bound(target.interfaces), label

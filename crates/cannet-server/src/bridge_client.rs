@@ -97,8 +97,10 @@ impl BridgeRemote {
         let (req_tx, req_rx) = tokio_mpsc::channel::<Envelope>(REQUEST_CHANNEL_DEPTH);
         req_tx
             .send(Envelope {
+                request_id: 0,
                 body: Some(Body::Subscribe(Subscribe {
                     interface_id: interface_id.to_string(),
+                    max_error_frames_per_episode: None,
                 })),
             })
             .await
@@ -244,8 +246,10 @@ async fn run_outbound(
 ) {
     while let Some(frame) = outbound_rx.recv().await {
         let envelope = Envelope {
+            request_id: 0,
             body: Some(Body::FrameBatch(FrameBatch {
                 interface_id: tx_target.clone(),
+                recipient_id: String::new(),
                 frames: vec![frame_to_proto(&frame)],
             })),
         };

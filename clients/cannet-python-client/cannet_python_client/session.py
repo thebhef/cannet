@@ -11,8 +11,8 @@ server sees the same client whichever language it is talking to:
   controller then opens at the requested rate the first time round;
   the other order costs a close+reopen, and frames go missing in that
   window.
-- **A factory id waits for its allocation.** Subscribing to a
-  virtual-bus factory (ADR 0021) is answered with an
+- **A factory waits for its allocation.** Subscribing to an
+  interface the server lists as a factory (ADR 0021) is answered with an
   ``InterfaceAllocated`` naming the participant, and that id — not the
   factory id — is what transmits are addressed to. An ordinary
   subscribe has no acknowledgement, so it is ready as soon as it is
@@ -64,11 +64,6 @@ from . import clock, tls
 from .trust import ServerTarget
 
 _logger = logging.getLogger(__name__)
-
-#: Scheme of the virtual-bus factory ids defined by ADR 0021. A bare
-#: id under it is a factory; the allocated participants and the bridges
-#: hang off it with a `/` and are ordinary interfaces.
-_VIRTUAL_SCHEME = "virtual:"
 
 #: The three codes that describe one transmit rather than the session.
 _PER_FRAME_CODES = frozenset(
@@ -198,30 +193,33 @@ def is_per_frame_error(code: int) -> bool:
     return code in _PER_FRAME_CODES
 
 
-def wants_allocation(interface_id: str) -> bool:
+def allocates_on(listed: Sequence[pb.Interface], interface_id: str) -> bool:
     """Whether subscribing to ``interface_id`` allocates a participant.
 
-    A bare ``virtual:`` id is a factory (ADR 0021). The ids that hang
-    off one — the allocated participants, the bridges — are ordinary
-    interfaces and allocate nothing.
+    The server's listing says so: an interface it lists as
+    ``INTERFACE_ROLE_FACTORY`` (ADR 0021). Ids are opaque, so nothing
+    is read from the id itself; an id the server does not list is an
+    ordinary subscribe, which the server then refuses.
     """
-    return interface_id.startswith(_VIRTUAL_SCHEME) and "/" not in interface_id
+    return any(
+        i.id == interface_id and i.role == pb.INTERFACE_ROLE_FACTORY for i in listed
+    )
 
 
-def batch_belongs(
-    interface_id: str, *, effective_id: str, factory_id: str | None
-) -> bool:
-    """Whether a ``FrameBatch`` tagged ``interface_id`` is this bus's.
+def batch_belongs(batch: pb.FrameBatch, effective_id: str) -> bool:
+    """Whether ``batch`` is addressed to this subscription.
 
-    A virtual bus tags each fan-out batch with the *sender's* allocated
-    id (ADR 0021), not the receiver's, so a factory subscription takes
-    everything under its factory id — that is the whole set of
-    participants on the bus it joined. ``factory_id`` is ``None`` for an
-    ordinary subscription, which takes only its own id.
+    A batch delivered to a factory participant names that participant in
+    ``recipient_id`` while its ``interface_id`` is the sender (ADR
+    0021); any other batch is addressed by its ``interface_id``. Ids
+    are compared whole, never parsed.
     """
-    if interface_id == effective_id:
-        return True
-    return factory_id is not None and interface_id.startswith(f"{factory_id}/")
+    return (batch.recipient_id or batch.interface_id) == effective_id
+
+
+#: The request id this client's one ``Subscribe`` carries, so the
+#: ``Error`` or ``InterfaceAllocated`` answering it echoes it back.
+SUBSCRIBE_REQUEST_ID = 1
 
 
 def opening_envelopes(
@@ -240,7 +238,12 @@ def opening_envelopes(
                 )
             )
         )
-    envelopes.append(pb.Envelope(subscribe=pb.Subscribe(interface_id=interface_id)))
+    envelopes.append(
+        pb.Envelope(
+            request_id=SUBSCRIBE_REQUEST_ID,
+            subscribe=pb.Subscribe(interface_id=interface_id),
+        )
+    )
     return envelopes
 
 
@@ -414,9 +417,7 @@ class Session:
         #: already corrected by it.
         self.clock = clock.SessionClock()
 
-        self._allocates = (
-            wants_allocation(interface_id) if allocates is None else allocates
-        )
+        self._allocates = bool(allocates)
         self._allocated_id: str | None = None
         self._outbox: queue.Queue[pb.Envelope | None] = queue.Queue()
         self._inbox: queue.Queue[Any] = queue.Queue()
@@ -441,6 +442,20 @@ class Session:
         # sentence, instead of failing somewhere downstream (ADR 0059).
         self._channel = _dial(target, timeout)
         stub = pb_grpc.CannetServerStub(self._channel)
+        if allocates is None:
+            # The server's listing says whether this is a factory.
+            try:
+                listed = stub.ListInterfaces(
+                    pb.ListInterfacesRequest(),
+                    timeout=timeout,
+                    metadata=_bearer_metadata(target),
+                ).interfaces
+            except grpc.RpcError as exc:
+                self._channel.close()
+                raise SessionError(
+                    f"{target.address} did not list its interfaces: {exc}"
+                ) from exc
+            self._allocates = allocates_on(listed, interface_id)
         for envelope in opening_envelopes(interface_id, config=config):
             self._outbox.put(envelope)
         self._responses = stub.Session(
@@ -589,11 +604,7 @@ class Session:
             self._handle_clock_reply(envelope.clock_reply)
 
     def _handle_batch(self, batch: pb.FrameBatch) -> None:
-        if not batch_belongs(
-            batch.interface_id,
-            effective_id=self.effective_id,
-            factory_id=self.requested_id if self._allocates else None,
-        ):
+        if not batch_belongs(batch, self.effective_id):
             return
         for proto_frame in batch.frames:
             try:
@@ -645,10 +656,11 @@ class Session:
                 error.message,
             )
             return
+        about = f" on {error.interface_id}" if error.HasField("interface_id") else ""
         self._fail(
             SessionError(
                 f"{self.target.address} ended the session with "
-                f"{pb.Error.Code.Name(error.code)}: {error.message}"
+                f"{pb.Error.Code.Name(error.code)}{about}: {error.message}"
             )
         )
 

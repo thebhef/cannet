@@ -484,7 +484,7 @@ const DESCRIPTORS: &[Spec] = &[
         },
     },
     Spec {
-        key: "error_row_cap",
+        key: "max_error_frames_per_episode",
         backing: Backing::Field,
         label: "Error frames kept per bus-error episode",
         help: "How many error frames of each bus-error episode are kept as trace rows; \

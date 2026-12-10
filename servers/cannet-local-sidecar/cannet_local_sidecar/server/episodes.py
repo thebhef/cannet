@@ -2,11 +2,12 @@
 
 An interface's error frames are folded into **bus-error episodes**: an
 episode opens at an error frame and closes after
-:data:`_EPISODE_CLOSE_AFTER_NS` without one. The first
-:data:`_DEFAULT_ERROR_ROW_CAP` error frames of an episode (or whatever
-cap the client configured) are forwarded as trace rows -- the
-**error-row cap** -- and the rest are only counted. The cap resets when
-the episode closes, so every blast gets its first rows.
+:data:`_EPISODE_CLOSE_AFTER_NS` without one. Each counted error frame is
+numbered within its episode, and a session receives only those its own
+cap :func:`admits` -- the first ``Subscribe.max_error_frames_per_episode``
+(default :data:`_DEFAULT_MAX_ERROR_FRAMES_PER_EPISODE`) -- while every
+one is counted. Numbering restarts with each episode, so every blast
+reaches every session with its first frames.
 
 :class:`EpisodeAccumulator` is the per-interface state. The receive
 thread feeds it every frame it reads; the state poll ticks it at its
@@ -36,11 +37,17 @@ from .. import driver as drv
 _EPISODE_CLOSE_AFTER_NS = 1_000_000_000
 _EPISODE_CLOSE_AFTER_S = _EPISODE_CLOSE_AFTER_NS / 1e9
 
-#: Error frames of each episode forwarded as trace rows when the client
-#: has not configured a cap (``ConfigureBus.error_row_cap`` unset):
-#: Vector's NACK error-frame filter keeps the same number (ADR 0060
-#: rule 2).
-_DEFAULT_ERROR_ROW_CAP = 16
+#: Error frames of each episode a session receives when its ``Subscribe``
+#: leaves ``max_error_frames_per_episode`` unset: Vector's NACK
+#: error-frame filter keeps the same number (ADR 0060 rule 2).
+_DEFAULT_MAX_ERROR_FRAMES_PER_EPISODE = 16
+
+
+def admits(ordinal: int, cap: int | None) -> bool:
+    """Whether a session whose cap is ``cap`` (``None``: the default)
+    receives an episode's ``ordinal``-th error frame (1-based)."""
+    limit = _DEFAULT_MAX_ERROR_FRAMES_PER_EPISODE if cap is None else cap
+    return 0 < ordinal <= limit
 
 
 @dataclass
@@ -49,9 +56,7 @@ class _Episode:
     first_ns: int
     last_ns: int
     last_mono_s: float
-    cap: int
     count: int = 0
-    rows: int = 0
     tx_count: int = 0
     rx_count: int = 0
     tec: int = 0
@@ -66,10 +71,9 @@ class EpisodeAccumulator:
     """One interface's bus-error episodes. Thread-safe: fed by the
     receive thread, ticked by the state poll."""
 
-    def __init__(self, interface_id: str, *, cap: int = _DEFAULT_ERROR_ROW_CAP) -> None:
+    def __init__(self, interface_id: str) -> None:
         self._interface_id = interface_id
         self._lock = threading.Lock()
-        self._cap = cap
         self._seq = 0
         self._cur: _Episode | None = None
         # The latest counters known, from an error frame or the state
@@ -77,29 +81,17 @@ class EpisodeAccumulator:
         self._tec = 0
         self._rec = 0
 
-    def set_cap(self, cap: int | None) -> None:
-        """The error-row cap for episodes that open from now on; ``None``
-        restores the default. An open episode keeps the cap it opened
-        with."""
-        with self._lock:
-            self._cap = _DEFAULT_ERROR_ROW_CAP if cap is None else max(0, int(cap))
-
-    @property
-    def cap(self) -> int:
-        with self._lock:
-            return self._cap
-
     def is_open(self) -> bool:
         return self._cur is not None
 
     def on_error(
         self, err: drv.BusError, ts_ns: int, mono_s: float
-    ) -> tuple[bool, list[pb.BusErrorEpisode]]:
+    ) -> tuple[int, list[pb.BusErrorEpisode]]:
         """Fold one error frame, stamped ``ts_ns`` on the frames' clock
-        and read at monotonic ``mono_s``. Returns whether it is one of
-        the episode's first-N rows, and the reports to publish (a closing
-        one for an episode a second stale, an opening one for a new
-        episode)."""
+        and read at monotonic ``mono_s``. Returns its 1-based number
+        within its episode (0 for a frame that is not counted, which no
+        session receives), and the reports to publish (a closing one for
+        an episode a second stale, an opening one for a new episode)."""
         reports: list[pb.BusErrorEpisode] = []
         with self._lock:
             cur = self._cur
@@ -112,7 +104,7 @@ class EpisodeAccumulator:
                     cur.tec, cur.rec = err.tec, err.rec
                     cur.counters_from_frames = True
             if not err.counted:
-                return False, reports
+                return 0, reports
             opened = cur is None
             if cur is None:
                 self._seq += 1
@@ -121,7 +113,6 @@ class EpisodeAccumulator:
                     first_ns=ts_ns,
                     last_ns=ts_ns,
                     last_mono_s=mono_s,
-                    cap=self._cap,
                     tec=self._tec,
                     rec=self._rec,
                     counters_from_frames=err.tec is not None,
@@ -137,12 +128,9 @@ class EpisodeAccumulator:
             cur.first_ns = min(cur.first_ns, ts_ns)
             cur.last_ns = max(cur.last_ns, ts_ns)
             cur.last_mono_s = mono_s
-            row = cur.rows < cur.cap
-            if row:
-                cur.rows += 1
             if opened:
                 reports.append(self._report_locked(cur, open_=True))
-        return row, reports
+            return cur.count, reports
 
     def on_frame(self, ts_ns: int) -> list[pb.BusErrorEpisode]:
         """A frame that is not an error, stamped ``ts_ns``: closes an

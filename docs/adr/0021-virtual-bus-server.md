@@ -90,17 +90,24 @@ goes away in the same change — no caller is preserved.
 
 `cannet-server debug vbus` publishes:
 
-- One **factory** entry `virtual:bus0`. Subscribing allocates a
-  fresh server-side participant; the server returns
+- One **factory** entry `virtual:bus0`, listed with
+  `role: INTERFACE_ROLE_FACTORY`. Subscribing allocates a fresh
+  server-side participant; the server returns
   `Body::InterfaceAllocated { interface_id: "virtual:bus0/p0" }`.
   Allocated ids are monotonic per server lifetime and never
   re-used. A session may subscribe many times to operate as many
   participants. Session end disposes that session's participants.
-- Zero or more **bridge** entries (`virtual:bus0/bridge-<name>`),
-  one per installed bridge. Not allocatable; subscribing to a
-  bridge id is an observer subscription delivering the bridge's
-  share of bus fan-out. Controller state for a bridged interface
-  is observed on the hardware server (see *Server roles*).
+- Nothing else. A bridge is the bus's link to a remote interface,
+  configured by `AttachBridge` / `DetachBridge`; nothing subscribes
+  to it, so it is not an interface and is not listed. Controller
+  state for a bridged interface is observed on the hardware server
+  (see *Server roles*).
+
+Ids are opaque on the wire: a client learns that an interface is a
+factory from its listed role, and which participant a delivery is
+for from `FrameBatch.recipient_id` — never from the shape of an id.
+That `virtual:bus0/p0` reads as a child of `virtual:bus0` is for the
+user's benefit only.
 
 ### Multi-client; no claim conflicts
 
@@ -113,7 +120,9 @@ out of scope here).
 
 `FrameBatch` from a session's allocated participant fans out as `Rx` to
 every **other** participant on the bus, each delivery tagged with the
-sender's id so attribution survives. The originator's session receives
+sender's id so attribution survives, and naming the receiving
+participant in `recipient_id` so a session holding several
+participants knows which one a frame reached. The originator's session receives
 its own frame back once, as `Tx`, stamped with the same arbitration
 instant the recipients saw — the transmit echo a real controller
 reports (python-can's `receive_own_messages`). That echo is the
@@ -182,9 +191,8 @@ session's sink/source, and let the bus pump both ways.
 - **Over the wire** (`cannet-server debug vbus`):
   `Body::AttachBridge { remote_address, interface_id, name? }` from
   any session asks the server to do the same orchestration on the
-  client's behalf; the server then pushes the updated interface
-  list through `WatchInterfaces`. `Body::DetachBridge { name }`
-  tears one down.
+  client's behalf. `Body::DetachBridge { name }` tears one down.
+  Neither changes the interface listing.
 
 The remote endpoint (python-can sidecar, another virtual-bus
 server, anything that speaks the wire) sees only an ordinary

@@ -47,8 +47,8 @@ use cannet_wire::{
         cannet_server_server::{CannetServer as CannetServerTrait, CannetServerServer},
         envelope::Body,
         error::Code,
-        Envelope, FrameBatch, Interface as ProtoInterface, InterfaceList, ListInterfacesRequest,
-        Subscribe, Unsubscribe, WatchInterfacesRequest,
+        Envelope, FrameBatch, Interface as ProtoInterface, InterfaceList, InterfaceRole,
+        ListInterfacesRequest, Subscribe, Unsubscribe, WatchInterfacesRequest,
     },
 };
 use tokio::sync::mpsc;
@@ -103,6 +103,7 @@ impl CannetServerImpl {
                 id: iface.id.clone(),
                 display_name: iface.display_name.clone(),
                 fd_capable: iface.fd_capable,
+                role: InterfaceRole::Channel.into(),
                 // A replayed file has no adapter behind it, so it
                 // claims no adapter identity.
                 ..ProtoInterface::default()
@@ -179,6 +180,8 @@ impl CannetServerTrait for CannetServerImpl {
                 .send(Ok(error_envelope(
                     Code::Busy,
                     "server is already serving a client".into(),
+                    None,
+                    0,
                 )))
                 .await;
             return Ok(Response::new(ReceiverStream::new(rx)));
@@ -212,14 +215,19 @@ async fn run_session(
     ));
 
     while let Ok(Some(envelope)) = incoming.message().await {
+        let request_id = envelope.request_id;
         let Some(body) = envelope.body else { continue };
         match body {
-            Body::Subscribe(Subscribe { interface_id }) => {
+            // A replay counts no bus-error episodes, so it forwards every
+            // error frame and has no cap to apply.
+            Body::Subscribe(Subscribe { interface_id, .. }) => {
                 if replay.interface_by_id(&interface_id).is_none() {
                     let _ = outgoing
                         .send(Ok(error_envelope(
                             Code::UnknownInterface,
                             format!("no such interface: {interface_id}"),
+                            Some(&interface_id),
+                            request_id,
                         )))
                         .await;
                     continue;
@@ -235,11 +243,13 @@ async fn run_session(
                     .expect("subscriptions poisoned")
                     .remove(&interface_id);
             }
-            Body::FrameBatch(_) => {
+            Body::FrameBatch(batch) => {
                 let _ = outgoing
                     .send(Ok(error_envelope(
                         Code::TxRejected,
                         "BLF source is read-only; transmits not supported".into(),
+                        Some(&batch.interface_id),
+                        request_id,
                     )))
                     .await;
             }
@@ -276,6 +286,8 @@ async fn run_session(
                     .send(Ok(error_envelope(
                         Code::TxRejected,
                         "BLF replay does not host bridges".into(),
+                        None,
+                        request_id,
                     )))
                     .await;
             }
@@ -358,8 +370,10 @@ async fn pump_paced(
             let mut proto_frame = frame_to_proto(frame);
             proto_frame.timestamp_ns = proto_frame.timestamp_ns.saturating_add(loop_offset_ns);
             let envelope = Envelope {
+                request_id: 0,
                 body: Some(Body::FrameBatch(FrameBatch {
                     interface_id: interface_id.to_string(),
+                    recipient_id: String::new(),
                     frames: vec![proto_frame],
                 })),
             };

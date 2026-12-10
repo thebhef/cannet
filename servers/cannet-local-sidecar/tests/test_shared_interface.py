@@ -387,9 +387,9 @@ def test_configure_bus_while_open_close_and_reopens() -> None:
 
 def test_configure_bus_with_unchanged_open_config_does_not_reopen() -> None:
     """A ``ConfigureBus`` whose open-configuration fields (bitrate, FD,
-    listen-only) are unchanged from the live config -- e.g. one that
-    only carries a new ``error_row_cap`` -- applies without reopening
-    the channel (ADR 0060, queued cap-change reopen)."""
+    listen-only) are unchanged from the live config -- e.g. a client
+    resending its configuration -- applies without reopening the
+    channel (ADR 0060)."""
     driver = _FakeDriver()
     reg = srv._InterfaceRegistry(driver)
     outbox = SessionOutbox()

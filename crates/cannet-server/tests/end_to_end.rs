@@ -10,7 +10,7 @@ use blf_asc::{ArbitrationId, BlfWriter, DataBytes, Message};
 use cannet_server::{CannetServerImpl, LoopingBlfReplay};
 use cannet_wire::proto::{
     cannet_server_client::CannetServerClient, envelope::Body, error::Code, ClockProbe, Envelope,
-    FrameBatch, ListInterfacesRequest, Subscribe, Unsubscribe,
+    FrameBatch, InterfaceRole, ListInterfacesRequest, Subscribe, Unsubscribe,
 };
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
@@ -93,14 +93,17 @@ async fn connect(addr: std::net::SocketAddr) -> CannetServerClient<tonic::transp
 
 fn subscribe_envelope(interface_id: &str) -> Envelope {
     Envelope {
+        request_id: 0,
         body: Some(Body::Subscribe(Subscribe {
             interface_id: interface_id.into(),
+            max_error_frames_per_episode: None,
         })),
     }
 }
 
 fn unsubscribe_envelope(interface_id: &str) -> Envelope {
     Envelope {
+        request_id: 0,
         body: Some(Body::Unsubscribe(Unsubscribe {
             interface_id: interface_id.into(),
         })),
@@ -109,8 +112,10 @@ fn unsubscribe_envelope(interface_id: &str) -> Envelope {
 
 fn frame_batch_envelope(interface_id: &str) -> Envelope {
     Envelope {
+        request_id: 0,
         body: Some(Body::FrameBatch(FrameBatch {
             interface_id: interface_id.into(),
+            recipient_id: String::new(),
             frames: vec![],
         })),
     }
@@ -130,6 +135,12 @@ async fn list_interfaces_returns_replay_channels() {
     assert_eq!(interfaces.len(), 2);
     assert_eq!(interfaces[0].id, "blf:0");
     assert_eq!(interfaces[1].id, "blf:1");
+    assert!(
+        interfaces
+            .iter()
+            .all(|i| i.role == InterfaceRole::Channel as i32),
+        "a replayed channel is a CHANNEL"
+    );
     assert_eq!(interfaces[0].display_name, "BLF channel 0");
 
     server_handle.abort();
@@ -214,7 +225,12 @@ async fn subscribing_to_unknown_interface_yields_unknown_interface_error() {
     let mut client = connect(addr).await;
 
     let (tx, rx) = mpsc::channel(8);
-    tx.send(subscribe_envelope("blf:99")).await.unwrap();
+    tx.send(Envelope {
+        request_id: 7,
+        ..subscribe_envelope("blf:99")
+    })
+    .await
+    .unwrap();
     let mut stream = client
         .session(ReceiverStream::new(rx))
         .await
@@ -230,6 +246,8 @@ async fn subscribing_to_unknown_interface_yields_unknown_interface_error() {
         panic!("expected Error envelope, got {env:?}");
     };
     assert_eq!(err.code, i32::from(Code::UnknownInterface));
+    assert_eq!(err.interface_id.as_deref(), Some("blf:99"));
+    assert_eq!(env.request_id, 7, "the error answers request 7");
 
     drop(tx);
     server_handle.abort();
@@ -241,7 +259,12 @@ async fn client_transmit_attempt_is_rejected() {
     let mut client = connect(addr).await;
 
     let (tx, rx) = mpsc::channel(8);
-    tx.send(frame_batch_envelope("blf:0")).await.unwrap();
+    tx.send(Envelope {
+        request_id: 9,
+        ..frame_batch_envelope("blf:0")
+    })
+    .await
+    .unwrap();
     let mut stream = client
         .session(ReceiverStream::new(rx))
         .await
@@ -257,6 +280,8 @@ async fn client_transmit_attempt_is_rejected() {
         panic!("expected Error envelope, got {env:?}");
     };
     assert_eq!(err.code, i32::from(Code::TxRejected));
+    assert_eq!(err.interface_id.as_deref(), Some("blf:0"));
+    assert_eq!(env.request_id, 9, "the error answers request 9");
 
     drop(tx);
     server_handle.abort();
@@ -313,6 +338,7 @@ async fn a_clock_probe_is_answered_with_wall_clock_receive_and_send_stamps() {
 
     let t1 = wall_clock_ns();
     tx.send(Envelope {
+        request_id: 0,
         body: Some(Body::ClockProbe(ClockProbe { t1 })),
     })
     .await

@@ -55,7 +55,8 @@ class Frame:
 
     ``kind`` is the single source of truth for the frame's type;
     ``brs`` / ``esi`` are meaningful only when ``kind`` is
-    :attr:`FrameKind.FD`.
+    :attr:`FrameKind.FD`, and ``dlc`` (the requested DLC) only when it
+    is :attr:`FrameKind.REMOTE`; it is 0 otherwise.
     """
 
     timestamp_ns: int

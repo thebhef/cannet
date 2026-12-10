@@ -62,6 +62,7 @@ def message_to_frame(msg) -> Frame:
     else:
         timestamp_ns = int(time.time_ns())
     data = bytes(getattr(msg, "data", b"") or b"")
+    is_remote = bool(getattr(msg, "is_remote_frame", False))
     return Frame(
         timestamp_ns=timestamp_ns,
         can_id=int(getattr(msg, "arbitration_id", 0)),
@@ -70,12 +71,14 @@ def message_to_frame(msg) -> Frame:
         data=data,
         kind=FrameKind.from_flags(
             is_error=bool(getattr(msg, "is_error_frame", False)),
-            is_remote=bool(getattr(msg, "is_remote_frame", False)),
+            is_remote=is_remote,
             is_fd=bool(getattr(msg, "is_fd", False)),
         ),
         brs=bool(getattr(msg, "bitrate_switch", False)),
         esi=bool(getattr(msg, "error_state_indicator", False)),
-        dlc=int(getattr(msg, "dlc", len(data))),
+        # python-can's ``dlc`` is set on every frame; only a Remote
+        # frame's carries anything ``data`` does not.
+        dlc=int(getattr(msg, "dlc", 0)) if is_remote else 0,
     )
 
 
@@ -96,5 +99,5 @@ def frame_to_message(frame: Frame):
         is_remote_frame=frame.kind == FrameKind.REMOTE,
         is_error_frame=frame.kind == FrameKind.ERROR,
         data=frame.data,
-        dlc=frame.dlc or len(frame.data),
+        dlc=frame.dlc if frame.kind == FrameKind.REMOTE else len(frame.data),
     )

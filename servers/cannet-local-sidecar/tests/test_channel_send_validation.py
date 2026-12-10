@@ -81,12 +81,6 @@ def test_fd_oversize_payload_rejected() -> None:
         ch.send(_frame(kind=FrameKind.FD, data=bytes(65)))
 
 
-def test_dlc_disagreeing_with_data_length_rejected() -> None:
-    ch = _channel(fd=False)
-    with pytest.raises(TxRejected, match="dlc=8 differs from data length 3"):
-        ch.send(_frame(data=b"\x01\x02\x03", dlc=8))
-
-
 def test_rtr_on_fd_bus_rejected() -> None:
     ch = _channel(fd=True)
     with pytest.raises(TxRejected, match="remote .* not supported on FD-mode"):
@@ -95,7 +89,7 @@ def test_rtr_on_fd_bus_rejected() -> None:
 
 def test_classic_rtr_with_nonzero_dlc_passes_through() -> None:
     """python-can's classic-mode send skips the data copy for RTR
-    frames, so the dlc/data-mismatch check must not fire on them."""
+    frames, so a classic RTR requesting 8 bytes sends with no data."""
     ch = _channel(fd=False)
     ch.send(_frame(kind=FrameKind.REMOTE, dlc=8))  # no exception
     bus = cast(_RecordingBus, ch._bus)  # type: ignore[attr-defined]

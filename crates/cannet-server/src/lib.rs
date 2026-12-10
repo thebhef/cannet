@@ -82,12 +82,21 @@ use cannet_wire::proto::{envelope::Body, error::Code, ClockReply, Envelope, Erro
 
 /// Build an in-band `Error` envelope carrying the given wire [`Code`] and
 /// message. Shared by both server modes (BLF replay and the virtual bus):
-/// the peer sees it as an `Error` variant on the stream.
-pub(crate) fn error_envelope(code: Code, message: String) -> Envelope {
+/// the peer sees it as an `Error` variant on the stream. `interface_id`
+/// names the interface the error concerns, if any; `request_id` echoes
+/// the envelope it answers (0 when it answers none).
+pub(crate) fn error_envelope(
+    code: Code,
+    message: String,
+    interface_id: Option<&str>,
+    request_id: u64,
+) -> Envelope {
     Envelope {
+        request_id,
         body: Some(Body::Error(ErrorMsg {
             code: code.into(),
             message,
+            interface_id: interface_id.map(str::to_owned),
         })),
     }
 }
@@ -113,6 +122,7 @@ pub(crate) fn wall_clock_ns() -> u64 {
 /// answer about a clock nothing on the wire ever sees.
 pub(crate) fn clock_reply_envelope(t1: u64, t2: u64) -> Envelope {
     Envelope {
+        request_id: 0,
         body: Some(Body::ClockReply(ClockReply {
             t1,
             t2,

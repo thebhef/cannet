@@ -191,10 +191,10 @@ async fn subscribing_to_unknown_interface_surfaces_server_error() {
         .await
         .unwrap();
     let err = result.unwrap_err();
-    assert!(
-        matches!(err, ConnectionError::Server { .. }),
-        "expected Server error variant, got {err:?}",
-    );
+    let ConnectionError::Server { interface_id, .. } = err else {
+        panic!("expected Server error variant, got {err:?}");
+    };
+    assert_eq!(interface_id.as_deref(), Some("blf:99"));
     server.abort();
 }
 
@@ -666,6 +666,7 @@ impl cannet_wire::proto::cannet_server_server::CannetServer for SkewedServer {
                         Ok(Some(envelope)) => match envelope.body {
                             Some(Body::ClockProbe(probe)) => {
                                 let reply = Envelope {
+                                    request_id: 0,
                                     body: Some(Body::ClockReply(ClockReply {
                                         t1: probe.t1,
                                         t2: skew.now_ns(),
@@ -691,8 +692,10 @@ impl cannet_wire::proto::cannet_server_server::CannetServer for SkewedServer {
                         )
                         .unwrap();
                         let batch = Envelope {
+                            request_id: 0,
                             body: Some(Body::FrameBatch(FrameBatch {
                                 interface_id: "skewed:0".into(),
+                                recipient_id: String::new(),
                                 frames: vec![cannet_wire::frame_to_proto(&frame)],
                             })),
                         };

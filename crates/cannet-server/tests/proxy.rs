@@ -170,8 +170,10 @@ async fn connect(addr: SocketAddr) -> CannetServerClient<tonic::transport::Chann
 
 fn subscribe(interface_id: &str) -> Envelope {
     Envelope {
+        request_id: 0,
         body: Some(Body::Subscribe(Subscribe {
             interface_id: interface_id.into(),
+            max_error_frames_per_episode: None,
         })),
     }
 }
@@ -275,8 +277,10 @@ async fn a_session_relays_envelopes_verbatim_in_both_directions() {
 
     proxied_tx
         .send(Envelope {
+            request_id: 0,
             body: Some(Body::FrameBatch(FrameBatch {
                 interface_id: proxied_id.clone(),
+                recipient_id: String::new(),
                 frames: vec![ProtoFrame {
                     timestamp_ns: 42,
                     can_id: 0x123,
@@ -607,6 +611,7 @@ async fn a_clock_probe_crosses_to_the_upstream_and_its_reply_comes_back() {
     let (tx, rx) = mpsc::channel::<Envelope>(8);
     let t1 = 1_760_000_000_123_456_789;
     tx.send(Envelope {
+        request_id: 0,
         body: Some(Body::ClockProbe(ClockProbe { t1 })),
     })
     .await

@@ -9889,7 +9889,7 @@ fn peer_session(iface: &str, bus: &str, tx: SessionTx) -> (RemoteSession, sessio
         tx_refusals: cannet_client::rejections::TxRefusals::new(),
         dropped_frames: cannet_client::dropped_frames::FramesDropped::new(),
         ingest: cannet_client::ingest::IngestStats::new(),
-        configs: vec![(iface.to_string(), None)],
+        interfaces: vec![iface.to_string()],
     };
     let kept = peer();
     let handles = session::RemotePeer {
@@ -9898,7 +9898,7 @@ fn peer_session(iface: &str, bus: &str, tx: SessionTx) -> (RemoteSession, sessio
         tx_refusals: kept.tx_refusals.clone(),
         dropped_frames: kept.dropped_frames.clone(),
         ingest: kept.ingest.clone(),
-        configs: kept.configs.clone(),
+        interfaces: kept.interfaces.clone(),
     };
     (
         RemoteSession {

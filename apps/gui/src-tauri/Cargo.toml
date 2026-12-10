@@ -112,6 +112,9 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 # Phase 9: round-trip the Save Capture writer through real files
 # under a per-test tempdir.
 tempfile = "3"
+# A real `debug vbus` server on loopback, for the tests that connect a
+# project's bindings to a virtual-bus factory over the wire.
+cannet-server = { path = "../../../crates/cannet-server" }
 
 [features]
 # `pnpm tauri build` enables `custom-protocol` for production bundles,

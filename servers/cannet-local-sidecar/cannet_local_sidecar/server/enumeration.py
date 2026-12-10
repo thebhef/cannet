@@ -43,6 +43,7 @@ def _interface_for(channel: drv.Channel) -> pb.Interface:
         id=channel.id,
         display_name=channel.display_name,
         fd_capable=channel.fd_capable,
+        role=pb.INTERFACE_ROLE_CHANNEL,
     )
     for field in (
         "driver_name",

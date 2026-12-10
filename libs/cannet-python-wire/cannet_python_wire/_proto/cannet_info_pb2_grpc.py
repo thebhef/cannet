@@ -26,23 +26,12 @@ if _version_not_supported:
 
 
 class CannetInfoStub:
-    """What a cannet server is, asked before anything else is asked of it.
+    """What a cannet server is, asked before anything else (ADR 0059).
 
-    This package is deliberately **unversioned and frozen**. It is the one
-    thing every cannet server answers whatever protocol majors it serves,
-    so a client whose major the server no longer serves still gets a
-    sentence it can show a user instead of an opaque `UNIMPLEMENTED` on
-    the first real call. Nothing here may ever change incompatibly —
-    additions only. The rule the answer is read against is in
-    `cannet.proto`'s header; the decision is ADR 0059.
+    This package is unversioned: every cannet server answers it whatever
+    protocol majors it serves, and it changes only additively.
 
-    Unauthenticated by design. ADR 0041's bearer token gates every other
-    RPC, and a protocol mismatch has to be reportable before a credential
-    is asked for — a client that cannot speak to this server at all
-    should not first be told its token is wrong. Nothing here is a
-    disclosure: the mDNS advertisement (ADR 0040) already puts the
-    instance name, the build version, and now the package list on the
-    local network.
+    Unauthenticated: it answers without the bearer token (ADR 0041).
     """
 
     def __init__(self, channel):
@@ -59,27 +48,16 @@ class CannetInfoStub:
 
 
 class CannetInfoServicer:
-    """What a cannet server is, asked before anything else is asked of it.
+    """What a cannet server is, asked before anything else (ADR 0059).
 
-    This package is deliberately **unversioned and frozen**. It is the one
-    thing every cannet server answers whatever protocol majors it serves,
-    so a client whose major the server no longer serves still gets a
-    sentence it can show a user instead of an opaque `UNIMPLEMENTED` on
-    the first real call. Nothing here may ever change incompatibly —
-    additions only. The rule the answer is read against is in
-    `cannet.proto`'s header; the decision is ADR 0059.
+    This package is unversioned: every cannet server answers it whatever
+    protocol majors it serves, and it changes only additively.
 
-    Unauthenticated by design. ADR 0041's bearer token gates every other
-    RPC, and a protocol mismatch has to be reportable before a credential
-    is asked for — a client that cannot speak to this server at all
-    should not first be told its token is wrong. Nothing here is a
-    disclosure: the mDNS advertisement (ADR 0040) already puts the
-    instance name, the build version, and now the package list on the
-    local network.
+    Unauthenticated: it answers without the bearer token (ADR 0041).
     """
 
     def ServerInfo(self, request, context):
-        """Unary. Answers without a token, on every server mode.
+        """Answers on every server mode.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -102,23 +80,12 @@ def add_CannetInfoServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class CannetInfo:
-    """What a cannet server is, asked before anything else is asked of it.
+    """What a cannet server is, asked before anything else (ADR 0059).
 
-    This package is deliberately **unversioned and frozen**. It is the one
-    thing every cannet server answers whatever protocol majors it serves,
-    so a client whose major the server no longer serves still gets a
-    sentence it can show a user instead of an opaque `UNIMPLEMENTED` on
-    the first real call. Nothing here may ever change incompatibly —
-    additions only. The rule the answer is read against is in
-    `cannet.proto`'s header; the decision is ADR 0059.
+    This package is unversioned: every cannet server answers it whatever
+    protocol majors it serves, and it changes only additively.
 
-    Unauthenticated by design. ADR 0041's bearer token gates every other
-    RPC, and a protocol mismatch has to be reportable before a credential
-    is asked for — a client that cannot speak to this server at all
-    should not first be told its token is wrong. Nothing here is a
-    disclosure: the mDNS advertisement (ADR 0040) already puts the
-    instance name, the build version, and now the package list on the
-    local network.
+    Unauthenticated: it answers without the bearer token (ADR 0041).
     """
 
     @staticmethod

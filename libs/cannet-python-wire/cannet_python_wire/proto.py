@@ -44,7 +44,7 @@ def frame_to_proto(frame: Frame) -> pb.Frame:
         data=frame.data,
         brs=frame.brs,
         esi=frame.esi,
-        dlc=frame.dlc,
+        dlc=frame.dlc if frame.kind == FrameKind.REMOTE else 0,
     )
 
 
@@ -70,5 +70,5 @@ def proto_to_frame(p: pb.Frame) -> Frame:
         kind=kind,
         brs=p.brs,
         esi=p.esi,
-        dlc=p.dlc,
+        dlc=p.dlc if kind == FrameKind.REMOTE else 0,
     )

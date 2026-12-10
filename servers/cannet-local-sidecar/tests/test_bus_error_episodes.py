@@ -1,4 +1,4 @@
-"""Bus-error episodes counted at the source, and the error-row cap
+"""Bus-error episodes counted at the source, and the error-frame cap
 (ADR 0060 rules 1 and 2).
 
 Three layers: the per-interface accumulator on its own, each vendor's
@@ -41,32 +41,34 @@ _ACK_TX = drv.BusError(kind="ack", direction="tx", tec=128, rec=0)
 
 def test_the_first_error_opens_an_episode_and_reports_it_at_once() -> None:
     acc = ep.EpisodeAccumulator("a")
-    row, reports = acc.on_error(_ACK_TX, 5 * _S, 100.0)
-    assert row is True
+    ordinal, reports = acc.on_error(_ACK_TX, 5 * _S, 100.0)
+    assert ordinal == 1
     [r] = reports
     assert (r.interface_id, r.seq, r.count, r.open) == ("a", 1, 1, True)
     assert (r.first_ns, r.last_ns, r.tec, r.rec) == (5 * _S, 5 * _S, 128, 0)
     assert (r.count_by_kind.ack, r.tx_count, r.rx_count) == (1, 1, 0)
 
 
-def test_only_the_first_n_error_frames_of_an_episode_are_rows() -> None:
-    acc = ep.EpisodeAccumulator("a", cap=3)
-    rows = [acc.on_error(_ACK_TX, 5 * _S + i, 100.0)[0] for i in range(10)]
-    assert rows == [True] * 3 + [False] * 7
+def test_each_error_frame_is_numbered_within_its_episode() -> None:
+    acc = ep.EpisodeAccumulator("a")
+    ordinals = [acc.on_error(_ACK_TX, 5 * _S + i, 100.0)[0] for i in range(10)]
+    assert ordinals == list(range(1, 11))
     [r] = acc.tick(100.1, 128, 0)
     assert (r.count, r.open) == (10, True)
 
 
-def test_an_episode_closes_after_a_second_without_an_error_and_the_cap_resets() -> None:
-    acc = ep.EpisodeAccumulator("a", cap=2)
+def test_an_episode_closes_after_a_second_without_an_error_and_numbering_restarts() -> (
+    None
+):
+    acc = ep.EpisodeAccumulator("a")
     for i in range(5):
         acc.on_error(_ACK_TX, 5 * _S + i, 100.0)
     assert acc.tick(100.9, 0, 0)[0].open is True
     [closed] = acc.tick(101.0, 0, 0)
     assert (closed.seq, closed.count, closed.open) == (1, 5, False)
     assert acc.tick(101.25, 0, 0) == []
-    row, [opened] = acc.on_error(_ACK_TX, 9 * _S, 103.0)
-    assert row is True
+    ordinal, [opened] = acc.on_error(_ACK_TX, 9 * _S, 103.0)
+    assert ordinal == 1
     assert (opened.seq, opened.count, opened.open) == (2, 1, True)
 
 
@@ -76,8 +78,8 @@ def test_the_frames_own_clock_closes_an_episode_too() -> None:
     error's (which then opens a fresh episode) or a data frame's."""
     acc = ep.EpisodeAccumulator("a")
     acc.on_error(_ACK_TX, 5 * _S, 100.0)
-    row, reports = acc.on_error(_ACK_TX, 6 * _S, 100.0)
-    assert row is True
+    ordinal, reports = acc.on_error(_ACK_TX, 6 * _S, 100.0)
+    assert ordinal == 1
     assert [(r.seq, r.open) for r in reports] == [(1, False), (2, True)]
     assert acc.on_frame(6 * _S + _S // 2) == []
     [closed] = acc.on_frame(7 * _S)
@@ -86,10 +88,10 @@ def test_the_frames_own_clock_closes_an_episode_too() -> None:
 
 def test_a_counter_update_is_not_counted_and_opens_nothing() -> None:
     acc = ep.EpisodeAccumulator("a")
-    row, reports = acc.on_error(
+    ordinal, reports = acc.on_error(
         drv.BusError(tec=40, rec=3, counted=False), 5 * _S, 100.0
     )
-    assert (row, reports) == (False, [])
+    assert (ordinal, reports) == (0, [])
     assert acc.tick(100.25, 0, 0) == []
     # ... but its counters are the episode's starting reading.
     acc2 = ep.EpisodeAccumulator("a")
@@ -106,17 +108,13 @@ def test_a_vendor_without_counters_in_its_frames_takes_the_polled_ones() -> None
     assert (r.tec, r.rec, r.count_by_kind.unknown) == (200, 7, 1)
 
 
-def test_a_new_cap_applies_from_the_next_episode() -> None:
-    acc = ep.EpisodeAccumulator("a", cap=2)
-    acc.on_error(_ACK_TX, 5 * _S, 100.0)
-    acc.set_cap(5)
-    rows = [acc.on_error(_ACK_TX, 5 * _S + i, 100.0)[0] for i in range(1, 6)]
-    assert rows.count(True) == 1  # the open episode keeps its cap of 2
-    acc.tick(102.0, 0, 0)
-    rows = [acc.on_error(_ACK_TX, 9 * _S + i, 103.0)[0] for i in range(8)]
-    assert rows.count(True) == 5
-    acc.set_cap(None)
-    assert acc.cap == ep._DEFAULT_ERROR_ROW_CAP == 16
+def test_a_cap_admits_the_first_n_error_frames_of_each_episode() -> None:
+    assert [ep.admits(n, 3) for n in range(1, 6)] == [True] * 3 + [False] * 2
+    # Unset is the server's default of 16.
+    assert ep.admits(16, None) and not ep.admits(17, None)
+    assert ep._DEFAULT_MAX_ERROR_FRAMES_PER_EPISODE == 16
+    # A cap of 0 admits none.
+    assert not ep.admits(1, 0)
 
 
 # ---- PEAK: kind, direction and counters out of the error frame -------------
@@ -369,9 +367,8 @@ def test_the_pump_forwards_only_the_first_rows_and_reports_the_episode(
 ) -> None:
     monkeypatch.setattr(si, "_STATE_POLL_INTERVAL_S", 0.05)
     reg = si._InterfaceRegistry(_Driver())
-    reg.set_error_row_cap("e:0", 4)
     box = SessionOutbox()
-    reg.subscribe("e:0", box)
+    reg.subscribe("e:0", box, max_error_frames=4)
     try:
         ch = reg._interfaces["e:0"]._channel
         t0 = time.time_ns()
@@ -400,6 +397,80 @@ def test_the_pump_forwards_only_the_first_rows_and_reports_the_episode(
         50,
     )
     assert final.open is False
+
+
+def _episode_closed(got: list) -> bool:
+    return any(
+        e.HasField("bus_error_episode") and not e.bus_error_episode.open for e in got
+    )
+
+
+def _collect_episode(box: SessionOutbox) -> list[pb.Envelope]:
+    """Everything ``box`` holds up to and after its episode closes. The
+    outbox hands out control before data, so a box read late yields the
+    closing report ahead of frames already waiting; drain those too."""
+    got = _collect(box, _episode_closed)
+    while True:
+        try:
+            got.append(box.get(timeout=0.2))
+        except queue.Empty:
+            return got
+
+
+def _error_frames(got: list) -> list:
+    return [f for e in got if e.HasField("frame_batch") for f in e.frame_batch.frames]
+
+
+def test_each_session_gets_its_own_cap_of_the_same_episode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two sessions on one interface with different caps: each gets its
+    own first N error frames, and both see the whole episode counted."""
+    monkeypatch.setattr(si, "_STATE_POLL_INTERVAL_S", 0.05)
+    reg = si._InterfaceRegistry(_Driver())
+    few, many = SessionOutbox(), SessionOutbox()
+    reg.subscribe("e:0", few, max_error_frames=2)
+    reg.subscribe("e:0", many, max_error_frames=10)
+    try:
+        ch = reg._interfaces["e:0"]._channel
+        t0 = time.time_ns()
+        for i in range(30):
+            ch.enqueue(_error_frame(t0 + i))
+        got_few = _collect_episode(few)
+        got_many = _collect_episode(many)
+    finally:
+        reg.unsubscribe("e:0", few)
+        reg.unsubscribe("e:0", many)
+    assert len(_error_frames(got_few)) == 2
+    assert len(_error_frames(got_many)) == 10
+    for got in (got_few, got_many):
+        final = [e.bus_error_episode for e in got if e.HasField("bus_error_episode")][
+            -1
+        ]
+        assert final.count == 30
+
+
+def test_a_repeat_subscribe_changes_only_the_sessions_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(si, "_STATE_POLL_INTERVAL_S", 0.05)
+    driver = _Driver()
+    reg = si._InterfaceRegistry(driver)
+    box = SessionOutbox()
+    reg.subscribe("e:0", box, max_error_frames=2)
+    reg.subscribe("e:0", box, max_error_frames=6)
+    try:
+        assert len(driver.opened) == 1, "a repeat subscribe does not reopen"
+        ch = reg._interfaces["e:0"]._channel
+        t0 = time.time_ns()
+        for i in range(20):
+            ch.enqueue(_error_frame(t0 + i))
+        got = _collect_episode(box)
+    finally:
+        reg.unsubscribe("e:0", box)
+    assert len(_error_frames(got)) == 6
+    # Still one subscriber: unsubscribing once closed the interface.
+    assert "e:0" not in reg._interfaces
 
 
 def test_an_open_episode_is_republished_at_the_poll_cadence(

@@ -165,6 +165,7 @@ fn log_message_round_trips_through_protobuf() {
         message: "USB device unplugged".into(),
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::Log(log.clone())),
     };
 
@@ -192,9 +193,9 @@ fn configure_bus_envelope_round_trips() {
         speed_bps: 500_000,
         fd_data_speed_bps: 2_000_000,
         fd_enabled: true,
-        error_row_cap: None,
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::ConfigureBus(cfg.clone())),
     };
     let bytes = envelope.encode_to_vec();
@@ -212,6 +213,7 @@ fn interface_allocated_envelope_round_trips() {
         interface_id: "virtual:bus0/p0".into(),
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::InterfaceAllocated(alloc.clone())),
     };
     let bytes = envelope.encode_to_vec();
@@ -241,6 +243,7 @@ fn interface_state_envelope_round_trips_every_controller_state() {
             as_of_ns: 0,
         };
         let envelope = proto::Envelope {
+            request_id: 0,
             body: Some(proto::envelope::Body::InterfaceState(s.clone())),
         };
         let bytes = envelope.encode_to_vec();
@@ -261,6 +264,7 @@ fn attach_bridge_envelope_round_trips_with_optional_name() {
         name: "can0".into(),
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::AttachBridge(attach.clone())),
     };
     let bytes = envelope.encode_to_vec();
@@ -278,6 +282,7 @@ fn detach_bridge_envelope_round_trips() {
         name: "can0".into(),
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::DetachBridge(detach.clone())),
     };
     let bytes = envelope.encode_to_vec();
@@ -294,8 +299,10 @@ fn no_acknowledger_error_code_round_trips() {
     let err = proto::Error {
         code: proto::error::Code::NoAcknowledger as i32,
         message: "tx reached zero recipients".into(),
+        interface_id: None,
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::Error(err.clone())),
     };
     let bytes = envelope.encode_to_vec();
@@ -324,8 +331,10 @@ fn error_frame_protobuf_round_trips_through_envelope() {
         Direction::Rx,
     );
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::FrameBatch(proto::FrameBatch {
             interface_id: "virtual:bus0/bridge-can0".into(),
+            recipient_id: String::new(),
             frames: vec![frame_to_proto(&original)],
         })),
     };
@@ -345,12 +354,15 @@ fn log_message_is_distinct_from_error_envelope() {
     // An Error variant uses its own tag (4) and the Log variant uses
     // tag 5. Neither maps into the other.
     let err = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::Error(proto::Error {
             code: proto::error::Code::Busy as i32,
             message: "already connected".into(),
+            interface_id: None,
         })),
     };
     let log = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::Log(proto::LogMessage {
             timestamp_ns: 0,
             level: proto::LogLevel::Info as i32,
@@ -373,6 +385,7 @@ fn clock_probe_and_reply_round_trip_their_epoch_stamps() {
     // state of its own.
     use prost::Message;
     let probe = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::ClockProbe(proto::ClockProbe {
             t1: 1_760_000_000_123_456_789,
         })),
@@ -384,6 +397,7 @@ fn clock_probe_and_reply_round_trip_their_epoch_stamps() {
     assert_eq!(p.t1, 1_760_000_000_123_456_789);
 
     let reply = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::ClockReply(proto::ClockReply {
             t1: 1_760_000_000_123_456_789,
             t2: 1_760_000_004_000_000_000,
@@ -426,6 +440,7 @@ fn bus_error_episode_envelope_round_trips() {
         open: true,
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::BusErrorEpisode(episode.clone())),
     };
     let bytes = envelope.encode_to_vec();
@@ -450,6 +465,7 @@ fn tx_refusals_envelope_round_trips() {
         last_flush_ns: 4_500,
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::TxRefusals(refusals.clone())),
     };
     let bytes = envelope.encode_to_vec();
@@ -470,6 +486,7 @@ fn frames_dropped_envelope_round_trips() {
         last_ns: 9_000,
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::FramesDropped(dropped.clone())),
     };
     let bytes = envelope.encode_to_vec();
@@ -492,6 +509,7 @@ fn interface_state_as_of_ns_round_trips() {
         as_of_ns: 123_456_789,
     };
     let envelope = proto::Envelope {
+        request_id: 0,
         body: Some(proto::envelope::Body::InterfaceState(s.clone())),
     };
     let bytes = envelope.encode_to_vec();
@@ -503,29 +521,47 @@ fn interface_state_as_of_ns_round_trips() {
 }
 
 #[test]
-fn configure_bus_error_row_cap_round_trips_and_stays_unset_by_default() {
+fn subscribe_error_frame_cap_round_trips_and_stays_unset_by_default() {
     use prost::Message;
-    let with_cap = proto::ConfigureBus {
+    let with_cap = proto::Subscribe {
         interface_id: "peak:0".into(),
-        speed_bps: 500_000,
-        fd_data_speed_bps: 0,
-        fd_enabled: false,
-        error_row_cap: Some(4),
+        max_error_frames_per_episode: Some(4),
     };
-    let decoded = proto::ConfigureBus::decode(with_cap.encode_to_vec().as_slice()).unwrap();
-    assert_eq!(decoded.error_row_cap, Some(4));
+    let decoded = proto::Subscribe::decode(with_cap.encode_to_vec().as_slice()).unwrap();
+    assert_eq!(decoded.max_error_frames_per_episode, Some(4));
 
-    // Unset means "use the server's default (16)" (ADR 0060 rule 2) —
-    // the field must round-trip as absent, not as zero.
-    let without_cap = proto::ConfigureBus {
+    // Unset means "use the server's default (16)" (ADR 0060) — the
+    // field must round-trip as absent, not as zero.
+    let without_cap = proto::Subscribe {
         interface_id: "peak:0".into(),
-        speed_bps: 500_000,
-        fd_data_speed_bps: 0,
-        fd_enabled: false,
-        error_row_cap: None,
+        max_error_frames_per_episode: None,
     };
-    let decoded = proto::ConfigureBus::decode(without_cap.encode_to_vec().as_slice()).unwrap();
-    assert_eq!(decoded.error_row_cap, None);
+    let decoded = proto::Subscribe::decode(without_cap.encode_to_vec().as_slice()).unwrap();
+    assert_eq!(decoded.max_error_frames_per_episode, None);
+}
+
+#[test]
+fn an_error_carries_its_interface_and_the_request_it_answers() {
+    use prost::Message;
+    let envelope = proto::Envelope {
+        request_id: 42,
+        body: Some(proto::envelope::Body::Error(proto::Error {
+            code: proto::error::Code::UnknownInterface as i32,
+            message: "no such interface: peak:9".into(),
+            interface_id: Some("peak:9".into()),
+        })),
+    };
+    let decoded = proto::Envelope::decode(envelope.encode_to_vec().as_slice()).unwrap();
+    assert_eq!(decoded, envelope);
+
+    // An error that concerns no interface keeps it absent, not empty.
+    let busy = proto::Error {
+        code: proto::error::Code::Busy as i32,
+        message: String::new(),
+        interface_id: None,
+    };
+    let decoded = proto::Error::decode(busy.encode_to_vec().as_slice()).unwrap();
+    assert_eq!(decoded.interface_id, None);
 }
 
 #[test]
@@ -591,6 +627,7 @@ fn an_interface_carries_only_the_identity_fields_its_backend_read() {
         driver_version: Some("4.9.0.942".into()),
         firmware_version: Some("3.3.0".into()),
         serial_number: None,
+        role: proto::InterfaceRole::Channel.into(),
     };
     let decoded = proto::Interface::decode(peak.encode_to_vec().as_slice()).unwrap();
     assert_eq!(decoded, peak);
@@ -612,6 +649,7 @@ fn an_interface_carries_only_the_identity_fields_its_backend_read() {
         driver_version: None,
         firmware_version: None,
         serial_number: None,
+        role: proto::InterfaceRole::Unspecified.into(),
     };
     assert_eq!(bare.encode_to_vec(), legacy.encode_to_vec());
 }
