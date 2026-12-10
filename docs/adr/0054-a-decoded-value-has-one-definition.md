@@ -17,7 +17,7 @@ places, none of them citable by code:
   (`signal_cache.rs`) pins the resolution rule and nothing else states
   it.
 - **Task documents** — the assignment-filtered load order and the
-  per-signal override were settled in `plans/tasks/`, which churns, and
+  per-signal override were settled in `tasks/`, which churns, and
   which source is forbidden to reference.
 - **[ADR 0038](0038-canonical-signal-path.md)** states the identity
   tuple `(bus, message id, extended, signal name)` but scopes itself to

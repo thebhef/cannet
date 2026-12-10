@@ -1,6 +1,6 @@
 ---
 name: implement-phase
-description: Implement one groomed phase of a roadmap task on its own branch, ending in a single squashed commit whose message reads as the PR description. Use when an overseer delegates a phase from plans/tasks/NNNN-*.md, or when you are asked to deliver one self-contained increment of a planned task.
+description: Implement one groomed phase of a roadmap task on its own branch, ending in a single squashed commit whose message reads as the PR description. Use when an overseer delegates a phase from tasks/NNNN-*.md, or when you are asked to deliver one self-contained increment of a planned task.
 ---
 
 <what-to-do>
@@ -18,7 +18,8 @@ Four rules are absolute and say so.
 
 - Repo `CLAUDE.md` — the working agreement: TDD, surgical changes,
   docs in the same commit as the code.
-- The task file `plans/tasks/NNNN-*.md`, **all of it**. Prior
+- The task file `tasks/NNNN-*.md`, **all of it**, and its header's
+  `review` entries. Prior
   phases' status logs are where they left you warnings.
 - The ADRs governing what you are touching.
 - The modules themselves — match their idiom, don't import your own.
@@ -119,11 +120,12 @@ tracked, so a plain `git grep` misses it and the violation surfaces
 only later:
 
 ```sh
-git grep --untracked -Ein "task [0-9]|plans/" -- apps/ crates/
+git grep --untracked -Ein "task [0-9]|plans/|tasks/" -- apps/ crates/
 ```
 
 A hit means a source comment under `apps/` or `crates/` names a task
-number or a `plans/` path (`CLAUDE.md` § Documentation forbids both) —
+number or a `plans/` or `tasks/` path (`CLAUDE.md` § Documentation
+forbids both) —
 fix the comment to cite the governing ADR or state the reason inline,
 then re-run the grep clean before committing.
 
@@ -251,18 +253,20 @@ Where it goes:
 |---|---|
 | what landed, test counts, the reasoning behind a judgment call | `## Status log` in the task file, dated, written as you go |
 | a defect you left, a surprise, a consequence nobody has seen | `## Blockers / side effects` in the task file |
-| anything the owner will want to rule on | **also** a line in `plans/owner-review-queue.md` |
-| a follow-up or cleanup idea | nowhere — **never write to `plans/backlog.md`**, it is the overseer's |
+| anything the owner will want to rule on | **also** a `review` entry in the task file's header |
+| a PR you open for the phase | a `prs` entry in the task file's header |
+| a follow-up or cleanup idea | your report only — **never create backlog items**, they are the overseer's |
 
-**The owner review queue is yours to write to**, not overseer-only.
-Two rules:
+**Review entries are yours to file**, not overseer-only. The
+**task-tracker** skill has the format; three rules:
 
-- **Index, not a second record.** The detail lives in the task file;
-  the queue line says what the finding is and points at it.
-- **File under an existing heading, and leave the rest alone** —
-  usually *"Behaviour changes that need a yes or no"* or *"Open
-  findings nobody has dispositioned"*. Recording rulings and
-  striking items out is the overseer's job.
+- **Index, not a second record.** The detail lives in the task body;
+  the entry says what the finding is and points at it.
+- **`decision` or `finding`**, usually — a shipped behaviour change
+  needing a yes or no, or something nobody has dispositioned. Recording
+  rulings is the overseer's job; never edit or rule an existing entry.
+- **Mirror it to the artifact** if you have its tools; otherwise say
+  `artifact not synced: <ids>` in your report.
 
 Filing an item is never a reason to stop.
 
@@ -300,7 +304,7 @@ one; if it blocks your phase, stop and report.
 - **No UI automation.** Synthetic input lands in whatever window has
   focus on the owner's machine. Verify by invoking commands
   directly, or hand the check to the overseer.
-- **No task numbers or `plans/` paths in source comments.** Cite
+- **No task numbers or `plans/` / `tasks/` paths in source comments.** Cite
   ADRs — the durable decision — never the roadmap, which churns. You
   enforce this yourself with the `comment-references` grep in § 3
   (it searches untracked files too) — it no longer runs in CI.
@@ -319,7 +323,8 @@ One commit, green, then report — short, in this order:
   "Green" without the table is not a report, and a job you did not
   run is a red job.
 - the release binary's path (no installer — see § above)
-- status-log, blockers, and queue entries you added
+- status-log, blockers, review and PR entries you added, and
+  `artifact not synced: <ids>` if you could not mirror them
 - what you deviated on, and why
 
 Do not push, open a PR, or merge. The overseer takes it from there.

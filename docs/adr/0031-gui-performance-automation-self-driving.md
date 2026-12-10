@@ -336,7 +336,7 @@ and no mechanism explains: one observed case was `tree_mb_peak` at
 presentational component, with six subsequent runs on the same binary
 reading 705–768 MB.
 
-**The rule: document it in `plans/backlog.md` and move on. Do not
+**The rule: document it as a backlog item in `tasks/` and move on. Do not
 duplicate an outlier that is already recorded there.** Check the
 backlog before writing a new entry; a second sighting of the same
 metric belongs as a note on the existing entry, because the thing worth

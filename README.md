@@ -13,7 +13,8 @@ project's wiring; Phase 8 adds per-vendor hardware adapters; Phase 9
 makes captures persistable through Save Capture (notes ride inside
 the BLF as `GLOBAL_MARKER` records — no sidecar files per ADR 0010),
 and offers a Recent captures list in the toolbar. See
-[`plans/`](plans/) for the detailed roadmap.
+[`tasks/`](tasks/) for the roadmap and every task, and [`plans/`](plans/)
+for the feature set and technology choices.
 
 ## Downloads
 
@@ -271,6 +272,8 @@ libs/
                  drift.
 
 plans/           Living planning docs (see CLAUDE.md).
+tasks/           One file per task, backlog item and finding; the roadmap
+                 is their milestone/order headers (tasks/README.md).
 ```
 
 ## Prerequisites
@@ -1647,8 +1650,8 @@ trace), and **Clear** empties the window keeping whatever state it's in
 (Clear doesn't imply Stop or Pause — a running trace stays running).
 The session buffer keeps filling underneath regardless.
 (Tearing a panel out into a separate OS window isn't supported yet —
-docking is within the one window; the tear-out item is in
-`plans/backlog.md`.)
+docking is within the one window; the tear-out item is a backlog
+item in `tasks/`.)
 
 **Reloading the window changes nothing.** The window is a view onto the
 session the app holds, so reloading it (a black window after a graphics
@@ -2077,8 +2080,8 @@ resample at the end.
   label. The lane activates whenever a single enum signal sits on
   its own axis — i.e. an area with one enum signal in any mode, or
   any enum that ends up alone under `individual`. Enum break-out
-  onto its own axis under `per-unit` is still pending — see
-  `plans/backlog.md`.
+  onto its own axis under `per-unit` is still pending — see the
+  backlog items in `tasks/`.
 - **Plot areas.** A plot panel is a **stack of plot areas** — it starts
   with one; **Area** on the toolbar appends more, all sharing one time
   axis,
@@ -2357,7 +2360,7 @@ trace panel's window, is session-only). Notes are session-scoped (the
 plot panels read and write a shared host store) and persist to disk
 inside the BLF as `GLOBAL_MARKER` records (no sidecar — ADR 0010) —
 see the Phase-9 section below. (Still pending — see
-[`plans/tasks/0023-plot-measurements-and-triggers.md`](plans/tasks/0023-plot-measurements-and-triggers.md) and `plans/backlog.md`:
+[`tasks/0023-plot-measurements-and-triggers.md`](tasks/0023-plot-measurements-and-triggers.md) and the backlog items in `tasks/`:
 per-trace y offset/gain and log scale, triggers, math channels,
 CSV/image export.)
 

@@ -30,6 +30,14 @@ repos:
         types: [text]
         entry: python scripts/check_local_paths.py
 
+      # Every task file parses and follows tasks/README.md's format.
+      - id: check-tasks
+        name: check task files
+        language: system
+        files: '^tasks/'
+        pass_filenames: false
+        entry: uv run --no-project --with pyyaml python scripts/tasks.py check
+
       # --- Shared wire package (libs/cannet-python-wire) ---
       #
       # The same three hooks its two consumers have, and the same split

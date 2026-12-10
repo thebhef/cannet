@@ -5,8 +5,9 @@ description: Oversee implementation of a slice of the roadmap by delegating task
 
 <what-to-do>
 
-You oversee part of this repository's roadmap
-(`plans/tasks/roadmap.md`). You do not implement: you clarify, plan,
+You oversee part of this repository's roadmap — the tasks in
+`tasks/` that carry a `milestone` and `order` (`tasks/README.md`;
+`scripts/tasks.py order` lists them). You do not implement: you clarify, plan,
 delegate, review, and report. The user is the product owner —
 surface decisions to them, never make scope calls silently.
 
@@ -41,7 +42,7 @@ Record resolutions in the task file as dated grooming notes; update
 
 ## 2. Phases
 
-Every task in `plans/tasks/NNNN-*.md` is broken into phases before
+Every task in `tasks/NNNN-*.md` is broken into phases before
 implementation starts. If the task file has no slicing structure,
 groom one with the user. **Present the phase list before launching
 anything.**
@@ -86,7 +87,7 @@ only what is specific to this phase:
 - your framing: what is already decided, what to be careful about
 
 **Never tell an agent the main tree is its own.** You groom in the
-repo while it works — task files, the roadmap, the review queue — and
+repo while it works — task files and their headers — and
 the pre-commit hook stashes unstaged changes, so an agent that
 believes the tree is exclusive will let the hook clobber your edits.
 Say the tree is **shared**, which is what `implement-phase` § 3 needs
@@ -142,12 +143,12 @@ the **diff**, not just the report.
   seen):
 
   ```sh
-  git grep --untracked -Ein "task [0-9]|plans/" -- apps/ crates/
+  git grep --untracked -Ein "task [0-9]|plans/|tasks/" -- apps/ crates/
   ```
 
   A hit means a source comment under `apps/` or `crates/` names a
-  task number or a `plans/` path (`CLAUDE.md` § Documentation forbids
-  both) — send it back rather than accepting the branch.
+  task number or a `plans/` or `tasks/` path (`CLAUDE.md` §
+  Documentation forbids both) — send it back rather than accepting the branch.
 
 Found something? Feed it to the next phase's prompt, spawn a fix
 phase, or surface it. Never let it ride silently.
@@ -219,45 +220,51 @@ Two failure modes this repo has actually hit:
   it measuring an idle bus — and *passing*. Check `ids_measured` and
   the rx/tx rates before reading anything else into a report.
 
-## 6. The owner review queue
+## 6. Review feedback on the task
 
 Phases turn up things nobody asked for. **None of it is a reason to
 stop.** Development stops for exactly two things: a blocker that
 makes the *current* work impossible, and a major anticipated perf
 regression (§ 5).
 
-Everything else goes in **`plans/owner-review-queue.md`**, one file
-the owner can walk when they have time. Without it, findings either
-interrupt them one at a time or vanish into a blockers section and a
-long conversation.
+Everything else is a **`review` entry on the task it concerns**, in
+the task file's header — the owner walks them in the running-backlog
+artifact when they have time, filtered to what needs review. Without
+them, findings either interrupt the owner one at a time or vanish into
+a blockers section and a long conversation. The **task-tracker** skill
+says how to write one and how to mirror it to the artifact; mirror
+every entry you add or change, and every entry a phase agent reports
+as `artifact not synced`.
 
-**Phase agents write to it too.** You **curate**: fold in what your
-review turns up, merge duplicates, record rulings, strike items out.
-Read the file after each phase — an entry an agent filed is one you
+**Phase agents file entries too.** You **curate**: add what your review
+turns up, merge duplicates, record the owner's rulings, and read the
+task's entries after each phase — an entry an agent filed is one you
 have not seen.
 
-It is an **index, not a second record**: the detail stays in the
-task file's `## Blockers / side effects` or status log, and the
-queue points at it. Its headings:
+An entry is an **index, not a second record**: the detail stays in the
+task file's `## Blockers / side effects` or status log, and the entry
+points at it. Its `kind`:
 
-1. **Behaviour changes needing a yes or no** — shipped, each
+1. **`decision`** — a shipped behaviour change needing a yes or no,
    reversing or extending something previously decided. Say what
    undoing it would take.
-2. **Rulings the owner has made**, so they survive the conversation
-   — including any correction to the premise a ruling rested on.
-3. **Open findings nobody has dispositioned** — a table is enough.
-4. **Finished tasks awaiting acceptance.**
-5. **Housekeeping owed at close-out.**
+2. **`ruling`** — a ruling the owner has made, so it survives the
+   conversation, including any correction to the premise it rested on.
+3. **`finding`** — open, nobody has dispositioned it.
+4. **`acceptance`** — finished work: what to look for when checking it.
+5. **`housekeeping`** — owed at close-out.
+
+A finding that belongs to no task becomes its own `i` item.
 
 Two rules keep it useful:
 
-- **Strike items out with the ruling and its date** rather than
-  deleting them, so the record shows what was decided.
-- **A queue growing faster than it drains means stop taking new work
-  and hold a review.** Say so when it happens.
+- **Rule, don't delete**: set `state: ruled` and record the owner's
+  `ruling` with its date, so the record shows what was decided.
+- **Open entries growing faster than they drain means stop taking new
+  work and hold a review.** Say so when it happens.
 
 **Surface an item once**, in the report for the phase that found it.
-Then let the queue carry it.
+Then let the task carry it.
 
 ### When a task really is blocked
 
@@ -281,8 +288,10 @@ verdicts in the task file. Then present a consolidated review:
 - every blocker and side effect the phases recorded, split into
   **decisions needed** and **FYI**
 
-Roadmap housekeeping — retiring the task, dispositioning blockers to
-the backlog or new tasks — happens with the owner after that review.
+Then file one `acceptance` review entry on the task saying what to
+check. Closing out — `status: done`, `released`, the task leaving the
+roadmap, dispositioning blockers to backlog items or new tasks —
+happens with the owner after that review.
 Review artifacts such as screenshots are delivered directly, as
 files or an artifact page, never committed to the repository.
 

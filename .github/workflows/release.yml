@@ -43,7 +43,7 @@ name: Release
 # or ask for a test build. The committed version stays 0.0.0.
 #
 # Signing / notarization is a deliberate follow-up — see
-# plans/tasks/0026-distribution-and-ci.md.
+# tasks/0026-distribution-and-ci.md.
 
 on:
   workflow_dispatch:

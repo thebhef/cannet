@@ -36,30 +36,38 @@ dependencies, and plain `uv run <cmd>` for runtime.
 
 ## Planning
 
-The `plans/` directory is the source of truth for what we're building and in
-what order. Treat it as living documentation, not historical record.
+The `plans/` and `tasks/` directories are the source of truth for what we're
+building and in what order. Treat it as living documentation, not historical record.
 
 - **`plans/features.md`** — the target feature set. Edit when scope changes.
-- **`plans/tasks/roadmap.md`** — the ordered list of outstanding work and
-  the canonical implementation order. Each item is a **task** whose detail
-  lives in its own file under **`plans/tasks/`** (`NNNN-description.md`:
-  scope, design questions, exit criteria). Don't start a later task before
-  the current one meets its exit criteria, and don't quietly expand a
-  task's scope — if something needs to move, update the roadmap (and the
-  task file) first. A task leaves the roadmap the moment work on it starts: its file
-  moves to `plans/tasks/pending-closeout/`, where it stays — in
-  progress, then with every exit criterion met — until the owner closes
-  it out and the file is deleted (the detail stays in git history). The
-  roadmap lists only work not yet started.
+- **`tasks/`** — every item of planned, running and finished work, one
+  Markdown file each with a YAML header (`tasks/README.md` defines it):
+  numbered **tasks** (`NNNN-description.md`: scope, design questions,
+  exit criteria, status log), **backlog** items (`bN-*.md`) and other
+  findings (`iN-*.md`). This directory is the persistent store; the
+  owner's live view of it is the running-backlog artifact, kept in step
+  by the **task-tracker** skill.
+  - **The roadmap** is the tasks with a `milestone` and `order`, in
+    that order (`scripts/tasks.py order` lists it) — the canonical
+    implementation order. Don't start a later task before the current
+    one meets its exit criteria, and don't quietly expand a task's
+    scope — if something needs to move, update the task's file (and
+    its order) first. A task in progress is `status: doing`; one with
+    every exit criterion met carries an `acceptance` review entry until
+    the owner closes it out (`status: done`, `released`). Finished
+    task files stay.
+  - **Review feedback** for the owner — decisions, rulings, findings,
+    acceptance checks, close-out housekeeping — is a `review` entry on
+    the task it concerns, never a separate queue.
 - **`plans/technology-inventory.md`** — running list of third-party libraries,
   protocols, file formats, and drivers. **Update it whenever a dependency
   decision is made**, even if the decision is "rejected." Mark each entry as
   `proposed`, `adopted`, or `rejected` so the rationale is traceable.
-- **`plans/backlog.md`** — short list of things noticed in passing that don't
-  belong in the current step (cleanups, follow-ups, ideas). Add to it instead
-  of doing drive-by work; review and prune it whenever a new phase or step is
-  being planned. Keep it small — if it's growing, that's a signal to fold
-  items into a phase or drop them.
+- **Backlog items** (`src: backlog` in `tasks/`) — things noticed in
+  passing that don't belong in the current step (cleanups, follow-ups,
+  ideas). Add one instead of doing drive-by work; review and prune them
+  whenever a new phase or step is being planned. Keep them few — if they
+  are growing, that's a signal to fold items into a phase or drop them.
 - **`plans/ungroomed-user-feedback.md`** — feedback from real use by any
   user (owner or the initial user network), grouped but ungroomed. Not a
   task (no roadmap slot, no exit criteria) and not the backlog (that is
@@ -83,7 +91,7 @@ single large commit.
   observable (a passing test, a runnable demo, a committed doc update).
 - Each step should be independently reviewable: clear scope, clear
   before/after, no drive-by changes. If you spot something worth doing that
-  isn't part of the current step, add it to `plans/backlog.md` and keep
+  isn't part of the current step, add a backlog item in `tasks/` and keep
   going.
 - Reviewability is about content as much as size. A small diff of
   hand-rolled async networking, threading, or protocol framing is harder
@@ -149,7 +157,7 @@ every new feature:
 against these rules. If you find a view that holds too much, computes
 what the model should, or accumulates unboundedly, fix it as part of
 your change if it is in scope — otherwise add it to
-`plans/backlog.md` (the running list of things noticed in passing).
+a backlog item in `tasks/` (the running list of things noticed in passing).
 Treat a code-vs-principle mismatch the same way
 this document treats a doc-vs-code mismatch: don't leave it silently
 inconsistent.
@@ -190,7 +198,8 @@ layers of documentation, and each has a specific job:
   build it on every supported OS, and how do I run it. Update it
   whenever any of those answers change (new module, new dependency,
   new prerequisite, new run command).
-- **`plans/`** — the roadmap and rationale. See "Planning" above.
+- **`plans/` and `tasks/`** — the rationale, the roadmap and the task
+  files. See "Planning" above.
 - **rustdoc on crate roots and stable public APIs** — the contract for
   in-process consumers. When a public type or trait changes shape, its
   rustdoc changes with it, in the same commit.
@@ -201,13 +210,13 @@ Rules:
   A behavioral change without a corresponding doc update is incomplete.
 - **Source code references ADRs only — never plan docs.** Comments and
   rustdoc may cite an ADR (the durable decision) but must not point at
-  anything under `plans/` (the roadmap, task files, backlog,
-  technology-inventory) or name a task number. The roadmap and tasks
+  anything under `plans/` or `tasks/` (the roadmap, task files,
+  backlog, technology-inventory) or name a task number. The roadmap and tasks
   track state and churn, so a code reference to them rots; ADRs record
   what _is_. When a comment needs rationale, cite the ADR or state the
   reason inline.
 - Every phase has a documentation deliverable as part of its exit
-  criteria: the README reflects what now ships, `plans/` records what
+  criteria: the README reflects what now ships, `plans/` and `tasks/` record what
   changed and why, and rustdoc covers any new public API. A phase is
   not done until its docs match what the code does.
 - When you spot a doc-vs-code mismatch, fix whichever is wrong in the
@@ -217,9 +226,9 @@ Rules:
 
 Follow the roadmap, in order. When reality forces a change:
 
-1. Update `plans/tasks/roadmap.md` and the relevant `plans/tasks/NNNN-*.md`
-   file (and any other affected planning doc) **before** writing code that
-   diverges from it.
+1. Update the relevant `tasks/NNNN-*.md` file — its order, scope or exit
+   criteria — (and any other affected planning doc) **before** writing
+   code that diverges from it.
 2. Note why the change was needed in the commit message.
 3. If a dependency was added, removed, or swapped, update
    `plans/technology-inventory.md` in the same change.
@@ -266,7 +275,7 @@ When editing existing code:
 - Don't "improve" adjacent code, comments, or formatting.
 - Don't refactor things that aren't broken.
 - Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, log it in `plans/backlog.md` — don't
+- If you notice unrelated dead code, log it as a backlog item in `tasks/` — don't
   delete it inline.
 
 When your changes create orphans:
