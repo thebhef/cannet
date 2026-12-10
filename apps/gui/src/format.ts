@@ -290,19 +290,35 @@ export function formatCalendarCell(
 }
 
 /// What a plot's x axis shows for the window `[fromSeconds, toSeconds]`
-/// under `time_display = calendar` (ADR 0024 rule 2): a TR35 pattern for
-/// its tick labels, and the axis title that carries the date.
+/// under `time_display = calendar` (ADR 0024 rule 2): TR35 patterns for
+/// its tick labels and the free cursor's reading, and the axis title
+/// that carries the date.
 ///
 /// `tickPattern` is time of day, 24-hour, and drops the leading fields
 /// the whole window shares:
 ///
 /// - the window starts and ends in the same local hour → `mm:ss`;
-/// - otherwise → `HH:mm:ss` — across days too, since the title names
-///   the dates.
+/// - otherwise → `HH:mm:ss`.
 ///
 /// Minutes and seconds always stay: a bare `ss` would read as elapsed
 /// seconds. Then `.` and `S` × `fracDigitsForSpan(to − from)` — the same
 /// digit count the elapsed ticks use at that zoom — none when that is 0.
+///
+/// `datedTickPattern` is for a tick that has to say which day it is on —
+/// the first tick, and each one on a later local day than the tick
+/// before it (`localDay`): a **short date**, a space, then `tickPattern`.
+/// `null` while the window stays inside one local day, where the title
+/// says it all. The short date is the fewest date fields that tell the
+/// window's days apart: the day alone inside one month, month and day
+/// inside one year, year too across years. The fields, their widths,
+/// their order and the text between them are the user's own
+/// (`yyyy-MM-dd` gives `dd`, `MM-dd`, `yyyy-MM-dd`); the weekday is
+/// never one of them, and a pattern missing a field the short date
+/// needs uses `yyyy-MM-dd`'s.
+///
+/// `cursorPattern` is the free cursor's reading beside the title: the
+/// short date on every window — one day included — then the time of day
+/// with its hour, which the ticks drop when the window shares it.
 ///
 /// `title` names the local calendar dates the window touches:
 /// `Time on <date>` for one, `Time on <d1> and <d2>` for two, and
@@ -322,7 +338,12 @@ export function calendarWindow(
   toSeconds: number,
   base: number | null,
   pattern: string,
-): { tickPattern: string; title: string } | null {
+): {
+  tickPattern: string;
+  datedTickPattern: string | null;
+  cursorPattern: string;
+  title: string;
+} | null {
   if (!hasWallClockAnchor(base)) return null;
   const parsed = parseDatePattern(pattern);
   // The host validates `date_time_pattern` on write (ADR 0062); defensive.
@@ -338,19 +359,61 @@ export function calendarWindow(
     Math.floor(fromLocal / 3_600) === Math.floor(toLocal / 3_600) &&
     from.offsetMinutes === to.offsetMinutes;
   const digits = fracDigitsForSpan(Math.abs(toSeconds - fromSeconds));
-  const tickPattern = `${oneHour ? "mm:ss" : "HH:mm:ss"}${digits > 0 ? `.${"S".repeat(digits)}` : ""}`;
+  const fraction = digits > 0 ? `.${"S".repeat(digits)}` : "";
+  const tickPattern = `${oneHour ? "mm:ss" : "HH:mm:ss"}${fraction}`;
 
   const datePart = datePartOf(parsed);
+  const days = Math.floor(toLocal / 86_400) - Math.floor(fromLocal / 86_400) + 1;
+  const [fromDate, toDate] = [new Date(fromLocal * 1000), new Date(toLocal * 1000)];
+  const oneYear = fromDate.getUTCFullYear() === toDate.getUTCFullYear();
+  const oneMonth = oneYear && fromDate.getUTCMonth() === toDate.getUTCMonth();
+  const shortDate = shortDateOf(datePart, oneMonth ? "d" : oneYear ? "Md" : "yMd");
+  const cursorPattern = `${shortDate} HH:mm:ss${fraction}`;
+  const datedTickPattern = days > 1 ? `${shortDate} ${tickPattern}` : null;
+
   const date = ({ instant, offsetMinutes }: ReturnType<typeof localInstant>) =>
     formatDatePattern(datePart, instant, offsetMinutes);
-  const days = Math.floor(toLocal / 86_400) - Math.floor(fromLocal / 86_400) + 1;
   const title =
     days <= 1
       ? `Time on ${date(from)}`
       : days === 2
         ? `Time on ${date(from)} and ${date(to)}`
         : `Time between ${date(from)}, ${date(to)}`;
-  return { tickPattern, title };
+  return { tickPattern, datedTickPattern, cursorPattern, title };
+}
+
+/// The local calendar day `seconds` (epoch) falls on, as a day number:
+/// two instants are on the same local day exactly when theirs agree.
+export function localDay(seconds: number): number {
+  const { instant, offsetMinutes } = localInstant(seconds);
+  return Math.floor((instant.seconds + offsetMinutes * 60) / 86_400);
+}
+
+/// `datePart` cut down to the fields in `letters`, as pattern text, per
+/// `calendarWindow`'s short-date rule: fields keep their order and
+/// width, two kept fields keep the literal text that stood before the
+/// second (a space when there was none). `yyyy-MM-dd`'s fields when
+/// `datePart` lacks one of `letters`.
+function shortDateOf(datePart: DatePattern, letters: string): string {
+  const has = (p: DatePattern) =>
+    Array.from(letters).every((l) => p.items.some((i) => "letter" in i && i.letter === l));
+  let source = datePart;
+  if (!has(source)) {
+    const fallback = parseDatePattern("yyyy-MM-dd");
+    if ("error" in fallback) throw new Error(fallback.error);
+    source = fallback;
+  }
+  const items: DatePattern["items"][number][] = [];
+  let between: DatePattern["items"][number] | null = null;
+  for (const item of source.items) {
+    if ("literal" in item) between = item;
+    else if (letters.includes(item.letter)) {
+      if (items.length > 0) items.push(between ?? { literal: " " });
+      items.push(item);
+      between = null;
+    }
+  }
+  return patternText({ items });
 }
 
 /// The date part of `pattern`, per `calendarWindow`'s rule; `yyyy-MM-dd`
@@ -379,6 +442,20 @@ function datePartOf(pattern: DatePattern): DatePattern {
     }
   }
   return { items };
+}
+
+/// `pattern` back as pattern text `parseDatePattern` reads the same way:
+/// a literal holding a letter or an apostrophe is quoted.
+function patternText(pattern: DatePattern): string {
+  return pattern.items
+    .map((item) =>
+      "letter" in item
+        ? item.letter.repeat(item.width)
+        : /[A-Za-z']/.test(item.literal)
+          ? `'${item.literal.replace(/'/g, "''")}'`
+          : item.literal,
+    )
+    .join("");
 }
 
 /// A per-id message rate (frames/second) for the by-id "msg/s" column.

@@ -1941,7 +1941,11 @@ writes, so the panel teaches the file.
   of day, the x-axis label names the window's date(s) (`Time on
   <date>`, `Time on <d1> and <d2>`, `Time between <first>, <last>`)
   and reads the free cursor's time beside it — always with its hour,
-  which the ticks drop when the whole window shares one —
+  which the ticks drop when the whole window shares one, and with a
+  short date (the day inside one month, month and day inside one
+  year, the year too across years); once the window touches more than
+  one day, the first tick and each tick that starts a new day lead
+  with that short date too —
   the A/B chips and panel cursor readouts show the calendar cell, and
   the tick and chip hover shows the elapsed time; Δt stays a duration.
   A capture with no wall-clock start time names no instant and stays

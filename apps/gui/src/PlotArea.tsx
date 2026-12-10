@@ -101,6 +101,7 @@ import {
   ELAPSED_FRAC_DIGITS,
   formatCalendarCell,
   formatCalendarTime,
+  localDay,
   formatDurationSeconds,
   formatElapsed,
   fracDigitsForSpan,
@@ -294,10 +295,10 @@ function xAxisLabelText(
       : null;
   const label = win ? win.title : X_AXIS_LABEL;
   if (hoverX == null || !Number.isFinite(hoverX)) return label;
-  // In calendar mode the title names the date(s), so the cursor reads
-  // as time of day at the ticks' precision — always with its hour, which
-  // the ticks drop when the whole window shares it.
-  const cursorPattern = win?.tickPattern.replace(/^mm/, "HH:mm");
+  // In calendar mode the cursor reads its date (as short as the window
+  // allows) and its time of day at the ticks' precision — always with
+  // its hour, which the ticks drop when the whole window shares it.
+  const cursorPattern = win?.cursorPattern;
   const read = (t: number): string =>
     cursorPattern && calendar
       ? (formatCalendarCell(calendar.base + t, calendar.base, cursorPattern, 0) ?? "")
@@ -340,8 +341,10 @@ export function plotTimeText(t: number, digits: number, calendar: CalendarAxis |
 }
 
 /** The bottom axis's tick labels for the window `[min, max]`: time of
- * day under a calendar reading (shared leading fields dropped, the date
- * lives in the axis title), elapsed seconds otherwise. The window's
+ * day under a calendar reading (shared leading fields dropped; over a
+ * window of more than one day the first tick, and each tick on a later
+ * day than the one before it, leads with its date), elapsed seconds
+ * otherwise. The window's
  * pattern is resolved once for all the splits. */
 export function xTickLabels(
   splits: readonly number[],
@@ -353,9 +356,14 @@ export function xTickLabels(
     ? calendarWindow(calendar.base + min, calendar.base + max, calendar.base, calendar.pattern)
     : null;
   if (calendar && win) {
-    return splits.map(
-      (v) => formatCalendarCell(calendar.base + v, calendar.base, win.tickPattern, 0) ?? "",
-    );
+    let lastDay: number | null = null;
+    return splits.map((v) => {
+      const day = localDay(calendar.base + v);
+      const dated = win.datedTickPattern !== null && day !== lastDay;
+      lastDay = day;
+      const pattern = dated && win.datedTickPattern !== null ? win.datedTickPattern : win.tickPattern;
+      return formatCalendarCell(calendar.base + v, calendar.base, pattern, 0) ?? "";
+    });
   }
   const d = fracDigitsForSpan(max - min);
   return splits.map((v) => formatElapsed(v, d));
@@ -3819,7 +3827,13 @@ export const PlotArea = memo(function PlotArea(p: PlotAreaProps) {
         : null;
       const widest = measureLabelWidth(
         cal && win
-          ? (formatCalendarCell(cal.base + (max ?? 0), cal.base, win.tickPattern, 0) ?? "")
+          ? // A dated tick is the widest; two can sit side by side.
+            (formatCalendarCell(
+              cal.base + (max ?? 0),
+              cal.base,
+              win.datedTickPattern ?? win.tickPattern,
+              0,
+            ) ?? "")
           : formatElapsed(max ?? 0, d),
       );
       return Math.max(50, Math.ceil(widest) + 22);

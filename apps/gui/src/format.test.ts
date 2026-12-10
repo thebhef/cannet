@@ -342,10 +342,12 @@ describe("calendarWindow", () => {
     vi.stubEnv("TZ", "UTC");
     expect(calendarWindow(base, base + 1, base, PATTERN)).toEqual({
       tickPattern: "mm:ss.SSSS",
+      datedTickPattern: null,
+      cursorPattern: "dd HH:mm:ss.SSSS",
       title: "Time on 2023-11-14",
     });
     // Zoomed in: more fraction digits, never fewer than minutes.
-    expect(calendarWindow(base, base + 0.0625, base, PATTERN)).toEqual({
+    expect(calendarWindow(base, base + 0.0625, base, PATTERN)).toMatchObject({
       tickPattern: "mm:ss.SSSSSS",
       title: "Time on 2023-11-14",
     });
@@ -354,8 +356,9 @@ describe("calendarWindow", () => {
   it("keeps the hour once the window crosses one", () => {
     vi.stubEnv("TZ", "UTC");
     // 22:59:59 to 23:00:01.
-    expect(calendarWindow(base + 2_799, base + 2_801, base, PATTERN)).toEqual({
+    expect(calendarWindow(base + 2_799, base + 2_801, base, PATTERN)).toMatchObject({
       tickPattern: "HH:mm:ss.SSSS",
+      datedTickPattern: null,
       title: "Time on 2023-11-14",
     });
   });
@@ -365,13 +368,48 @@ describe("calendarWindow", () => {
     // 22:13:20 to 00:13:20 the next day.
     expect(calendarWindow(base, base + 7_200, base, PATTERN)).toEqual({
       tickPattern: "HH:mm:ss.S",
+      datedTickPattern: "dd HH:mm:ss.S",
+      cursorPattern: "dd HH:mm:ss.S",
       title: "Time on 2023-11-14 and 2023-11-15",
     });
   });
 
+  it("gives a dated tick the shortest date the window needs", () => {
+    vi.stubEnv("TZ", "UTC");
+    const dated = (days: number, pattern = PATTERN) =>
+      calendarWindow(base, base + days * DAY, base, pattern)?.datedTickPattern;
+    // Inside one month: the day alone.
+    expect(dated(3)).toBe("dd HH:mm:ss");
+    // 14 Nov to 14 Dec, one year: month and day.
+    expect(dated(30)).toBe("MM-dd HH:mm:ss");
+    // Into January: the year too.
+    expect(dated(60)).toBe("yyyy-MM-dd HH:mm:ss");
+    // The user's own fields, order and separators; never the weekday.
+    expect(dated(3, "EEE dd MMM yyyy 'at' HH:mm:ss")).toBe("dd HH:mm:ss");
+    expect(dated(30, "EEE dd MMM yyyy 'at' HH:mm:ss")).toBe("dd MMM HH:mm:ss");
+    expect(dated(60, "MM/dd/yyyy HH:mm")).toBe("MM/dd/yyyy HH:mm:ss");
+    // Literal letters stay literal.
+    const quoted = dated(30, "dd 'of' MMM, HH:mm");
+    expect(formatCalendarCell(base + DAY, base, quoted!, 0)).toBe("15 of Nov 22:13:20");
+    // A pattern with no day field falls back to yyyy-MM-dd's.
+    expect(dated(3, "HH:mm:ss.SSS")).toBe("dd HH:mm:ss");
+    expect(dated(30, "MMM yyyy")).toBe("MM-dd HH:mm:ss");
+  });
+
+  it("dates the cursor on every window, as short as the ticks' date", () => {
+    vi.stubEnv("TZ", "UTC");
+    const cursor = (days: number) =>
+      calendarWindow(base, base + days * DAY, base, PATTERN)?.cursorPattern;
+    // One hour, one day: the day, and the hour the ticks drop.
+    expect(calendarWindow(base, base + 60, base, PATTERN)?.cursorPattern).toMatch(/^dd HH:mm:ss/);
+    expect(cursor(3)).toBe("dd HH:mm:ss");
+    expect(cursor(30)).toBe("MM-dd HH:mm:ss");
+    expect(cursor(60)).toBe("yyyy-MM-dd HH:mm:ss");
+  });
+
   it("names the end dates of a window over three or more", () => {
     vi.stubEnv("TZ", "UTC");
-    expect(calendarWindow(base, base + 3 * DAY, base, PATTERN)).toEqual({
+    expect(calendarWindow(base, base + 3 * DAY, base, PATTERN)).toMatchObject({
       tickPattern: "HH:mm:ss",
       title: "Time between 2023-11-14, 2023-11-17",
     });
@@ -396,7 +434,7 @@ describe("calendarWindow", () => {
   it("reads dates in the machine's own zone", () => {
     vi.stubEnv("TZ", "Asia/Tokyo");
     // 07:13:20 to 08:13:20 on the 15th, local.
-    expect(calendarWindow(base, base + 3_600, base, PATTERN)).toEqual({
+    expect(calendarWindow(base, base + 3_600, base, PATTERN)).toMatchObject({
       tickPattern: "HH:mm:ss.S",
       title: "Time on 2023-11-15",
     });
