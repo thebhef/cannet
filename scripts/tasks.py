@@ -152,10 +152,33 @@ def doc(paths: list[str]) -> int:
     return 0
 
 
+BODY_MAX = 2500
+
+
+def excerpt(body: str) -> str | None:
+    """The head of a body too long for the artifact: whole sections (or,
+    failing that, paragraphs) up to BODY_MAX characters. None if it fits."""
+    if len(body) <= BODY_MAX:
+        return None
+    k = body.rfind("\n## ", 0, BODY_MAX)
+    if k < BODY_MAX // 3:
+        k = body.rfind("\n\n", 0, BODY_MAX)
+    return body[: k if k > 0 else BODY_MAX].rstrip()
+
+
 def artifact_data(path: Path) -> tuple[str, dict]:
+    """A file as its artifact document: the header minus ``id``, ``file``
+    (the file name) and ``body`` — the Markdown below the header, or its
+    head with ``excerpt: true`` when the whole is over BODY_MAX."""
     meta, body = parse(path)
-    return meta["id"], json.loads(json.dumps(
-        {**{k: v for k, v in meta.items() if k != "id"}, "body": body.rstrip("\n")}, default=str))
+    body = body.rstrip("\n")
+    data = {k: v for k, v in meta.items() if k != "id"}
+    data["file"] = path.name
+    head = excerpt(body)
+    data["body"] = body if head is None else head
+    if head is not None:
+        data["excerpt"] = True
+    return meta["id"], json.loads(json.dumps(data, default=str))
 
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]

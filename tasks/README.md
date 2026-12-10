@@ -8,7 +8,7 @@ files' headers. There is no other list to keep in step.
 
 The [running-backlog artifact](https://claude.ai/artifact/XyHnbhok4dVCAoxHcBEUz1)
 is the live view the owner reads, filters and comments on. It mirrors
-these files; when the two disagree, the file wins unless the owner's
+these files (long bodies as their opening sections, linking here); when the two disagree, the file wins unless the owner's
 change in the artifact is newer — see the `task-tracker` skill
 (`.claude/skills/task-tracker/SKILL.md`) for how to keep them in step.
 

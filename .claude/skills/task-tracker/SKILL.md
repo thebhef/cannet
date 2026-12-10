@@ -16,8 +16,10 @@ The owner reads and edits the same items in a claude.ai artifact, the
 - URL: https://claude.ai/artifact/XyHnbhok4dVCAoxHcBEUz1
 - slug: `face27e0-8380-45d2-9171-abf3e016c4be`
 - database collection `items`; an item `tNNNN` / `bN` / `iN` is the
-  document `items/<id>`. Its fields are the file's header (minus `id`)
-  plus `body`, the Markdown below the header.
+  document `items/<id>`. Its fields are the file's header (minus `id`),
+  `file` (the file name) and `body`, the Markdown below the header. A
+  body over 2,500 characters goes over as its opening sections with
+  `excerpt: true`; the page links to the full file.
 
 `python scripts/tasks.py doc tasks/<file>` prints a file as that
 document. Run the script through
@@ -58,7 +60,8 @@ After editing a file, mirror the change — if you have the
 
 1. `db_get` the item. If its `updated` is **later** than the file's, the
    owner changed it in the artifact (status, severity, title, body or
-   PRs): carry that into the file first, then go on.
+   PRs): carry that into the file first, then go on. An owner edit to
+   an `excerpt` body goes by hand into the matching part of the file.
 2. `db_write` one `update` op with the fields you changed and
    `ifVersion` set to the version you just read. A new item is a `set`
    without `ifVersion`, data from `tasks.py doc`.
