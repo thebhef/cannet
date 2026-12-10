@@ -757,7 +757,7 @@ export function ElementRow({
         onClick={panel ? () => panel.api.setActive() : onOpen}
       />
       <IconButton
-        name="plus"
+        name="copy"
         label="Duplicate"
         title={`Duplicate ${element.name ?? elementKindLabel(element.kind)} (undoable)`}
         onClick={onDuplicate}

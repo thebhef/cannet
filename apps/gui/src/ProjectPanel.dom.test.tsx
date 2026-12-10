@@ -28,6 +28,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import type { IDockviewPanel } from "dockview";
 
+import { Icon } from "./Icon";
 import { ElementRow } from "./ProjectPanel";
 import { BusInterfaceCombo, LocalInterfaceList } from "./ConnectionManagement";
 import { hydrateSettings } from "./hostSettings";
@@ -596,6 +597,26 @@ describe("ElementRow", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
     expect(onDuplicate).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws Duplicate as the copy icon, not the add icon", () => {
+    const paths = (el: Element) =>
+      Array.from(el.querySelectorAll("path"), (p) => p.getAttribute("d")).join("|");
+    const { container } = render(<Icon name="copy" />);
+    const copy = paths(container);
+    render(
+      <ElementRow
+        element={traceEl}
+        panel={undefined}
+        connected={false}
+        onOpen={() => {}}
+        onRename={() => {}}
+        onRemove={() => {}}
+        onDuplicate={() => {}}
+        onToggleLoggerEnabled={() => {}}
+      />,
+    );
+    expect(paths(screen.getByRole("button", { name: "Duplicate" }))).toBe(copy);
   });
 
   it("offers Duplicate on a transmit row like any other", () => {
