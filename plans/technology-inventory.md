@@ -1021,13 +1021,12 @@ crate retained long-term).
   Used purely as an orchestrator: every hook is `repo: local` /
   `language: system` and invokes the tools already pinned elsewhere
   (`uv`, `cargo`, `pnpm`), so no third-party hook repos / versions are
-  imported and the checks mirror `ci.yml`. Also carries two local
-  guard hooks (`scripts/check_local_paths.py`,
-  `scripts/relativize_project_paths.py`) that keep machine-local
-  absolute paths out of the repo, and two hook drivers
-  (`scripts/cargo-test-touched.sh`, `scripts/frontend-gate.sh`) that
-  scope the Rust test run to the crates a commit touches and run the
-  frontend typecheck and vitest suite concurrently. Installed per-clone via
+  imported. Runs only the fast, lint-style checks (ruff, mypy,
+  rustfmt, clippy) — tests, builds, rustdoc and the sidecar freeze are
+  CI's alone, decided 2026-12-09 after a full commit gate grew past
+  five minutes. Also carries two local guard hooks
+  (`scripts/check_local_paths.py`, `scripts/relativize_project_paths.py`)
+  that keep machine-local absolute paths out of the repo. Installed per-clone via
   `pre-commit install`; the tool itself is a dev-only dependency
   (`uv tool install pre-commit` / `pipx`).
 - **`cargo-packager` 0.11.8** (CrabNebula; Rust CLI, MIT / Apache-2.0)

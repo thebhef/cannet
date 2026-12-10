@@ -4158,11 +4158,12 @@ asammdf is a dev-time oracle only — never a runtime dependency.
 ### Pre-commit hook
 
 A [`pre-commit`](https://pre-commit.com/) config
-([`.pre-commit-config.yaml`](.pre-commit-config.yaml)) runs the same
-tools as CI as a local commit gate. Every hook is a local
-`language: system` hook that invokes the tools this repo already pins
-(`uv`, `cargo`, `pnpm`) — there are no third-party hook repos to keep in
-sync, and the checks match `ci.yml`. Two extra hooks stop machine-local
+([`.pre-commit-config.yaml`](.pre-commit-config.yaml)) runs the fast,
+lint-style checks as a local commit gate — about a minute at most.
+Every hook is a local `language: system` hook that invokes the tools
+this repo already pins (`uv`, `cargo`) — there are no third-party hook
+repos to keep in sync. Tests, builds, rustdoc and the sidecar freeze
+are left to CI (`ci.yml`). Two extra hooks stop machine-local
 paths leaking into the repo: one **rewrites** absolute paths in
 `.cannet_prj` files to project-relative form (ADR 0030), and one
 **blocks** any staged file still carrying an absolute path from your
@@ -4176,14 +4177,9 @@ pre-commit install
 ```
 
 Linters that take file arguments (ruff) run only on the staged files;
-the sidecar's whole-project checks (mypy, pytest) and `cargo clippy`
-run when files in their area are staged. `cargo test` is **scoped to
-the crates the commit touches**, so a break in a crate that merely
-*depends* on what you changed is caught by CI rather than locally — the
-trade-off, and the measurements behind it, are written out in
-`.pre-commit-config.yaml`. The frontend hook runs the `vitest` suite
-and the `build` typecheck concurrently. Run everything on demand with
-`pre-commit run --all-files`.
+each Python project's mypy, `cargo fmt` (which re-stages what it
+formats) and `cargo clippy` run when files in their area are staged.
+Run everything on demand with `pre-commit run --all-files`.
 
 ## License
 
