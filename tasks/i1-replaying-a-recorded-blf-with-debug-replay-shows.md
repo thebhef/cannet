@@ -1,5 +1,4 @@
 ---
-id: i1
 n: 1
 title: Replaying a recorded BLF with `debug replay` shows nothing in the GUI
 status: open

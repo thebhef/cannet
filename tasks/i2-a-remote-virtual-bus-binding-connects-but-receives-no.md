@@ -1,5 +1,4 @@
 ---
-id: i2
 n: 2
 title: A `remote-virtual-bus` binding connects but receives no frames
 status: done

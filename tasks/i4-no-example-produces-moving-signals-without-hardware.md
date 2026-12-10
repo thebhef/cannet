@@ -1,5 +1,4 @@
 ---
-id: i4
 n: 4
 title: No example produces moving signals without hardware
 status: open

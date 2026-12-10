@@ -1,5 +1,4 @@
 ---
-id: i3
 n: 3
 title: The Project Graph draws a rest-of-bus simulation as an empty white box
 status: open

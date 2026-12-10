@@ -41,10 +41,10 @@ building and how urgently. Treat it as living documentation, not historical reco
 
 - **`plans/features.md`** — the target feature set. Edit when scope changes.
 - **`tasks/`** — every item of planned, running and finished work, one
-  Markdown file each with a YAML header (`tasks/README.md` defines it):
-  numbered **tasks** (`NNNN-description.md`: scope, design questions,
-  exit criteria, status log), **backlog** items (`bN-*.md`) and other
-  findings (`iN-*.md`). This directory is the persistent store; the
+  Markdown file each with a YAML header (`tasks/README.md` defines it),
+  named `i<n>-<slug>.md` by the item's number `n`, its permanent
+  identifier: **tasks** (scope, design questions, exit criteria,
+  status log), **backlog** items and other findings. This directory is the persistent store; the
   owner's live view of it is the running-backlog artifact, kept in step
   by the **task-tracker** skill.
   - **Priority** is each item's `sev` (`hi`, `md`, `lo`; `un` is
@@ -224,7 +224,7 @@ Rules:
 
 Follow the roadmap, in order. When reality forces a change:
 
-1. Update the relevant `tasks/NNNN-*.md` file — its scope or exit
+1. Update the relevant `tasks/i<n>-*.md` file — its scope or exit
    criteria — (and any other affected planning doc) **before** writing
    code that diverges from it.
 2. Note why the change was needed in the commit message.

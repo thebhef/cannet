@@ -2,11 +2,12 @@
 """Check the task files in ``tasks/`` and move them to and from the
 running-backlog artifact's database.
 
-Every item of planned or past work — a numbered task, a backlog entry, a
+Every item of planned or past work — a task, a backlog entry, a
 finding — is one Markdown file in ``tasks/`` with a YAML front-matter
-header. ``tasks/README.md`` defines the format; this script enforces it
-and converts between a file and the document the artifact stores
-(collection ``items``, document ``items/<id>``).
+header. Its number ``n`` is its one stable identifier: the file is
+``i<n>-<slug>.md`` and the artifact document ``items/i<n>``.
+``tasks/README.md`` defines the format; this script enforces it and
+converts between a file and the document the artifact stores.
 
 The artifact's database is reached only through the claude-artifacts
 tools, so the script works on files: a dump that ``db_list`` wrote
@@ -41,12 +42,11 @@ PR_STATE = {"open", "merged", "closed"}
 REVIEW_KIND = {"decision", "ruling", "finding", "acceptance", "housekeeping"}
 REVIEW_STATE = {"open", "ruled"}
 KEYS = [
-    "id", "n", "title", "status", "sev", "src", "kind", "area",
+    "n", "title", "status", "sev", "src", "kind", "area",
     "released", "created", "updated", "found", "ref", "summary", "prs", "review",
 ]
 # Document fields that are not header keys: the file's name and its body.
 DOC_ONLY = {"file", "body", "excerpt"}
-ID = re.compile(r"^(t\d{4}|[bi]\d+)$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 BODY_MAX = 2500
 BATCH = 50
@@ -89,28 +89,27 @@ def files() -> list[Path]:
     return sorted(p for p in TASKS.glob("*.md") if p.name != "README.md")
 
 
+def item_id(n: int) -> str:
+    """The artifact document id, and the file-name prefix, of item n."""
+    return f"i{n}"
+
+
 def by_id() -> dict[str, Path]:
-    return {parse(p)[0]["id"]: p for p in files()}
-
-
-def expected_prefix(item_id: str) -> str:
-    return item_id[1:] + "-" if item_id.startswith("t") else item_id + "-"
+    return {item_id(parse(p)[0]["n"]): p for p in files()}
 
 
 # --- check ----------------------------------------------------------------
 
 def problems(path: Path, meta: dict) -> list[str]:
     out = []
-    req = ["id", "n", "title", "status", "sev"]
+    req = ["n", "title", "status", "sev"]
     out += [f"missing {k}" for k in req if k not in meta]
     out += [f"unknown key {k}" for k in meta if k not in KEYS]
-    i = str(meta.get("id", ""))
-    if not ID.match(i):
-        out.append(f"id {i!r} is not tNNNN, bN or iN")
-    elif not path.name.startswith(expected_prefix(i)):
-        out.append(f"file name must start with {expected_prefix(i)!r}")
-    if not isinstance(meta.get("n"), int):
-        out.append("n must be an integer")
+    n = meta.get("n")
+    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+        out.append("n must be a positive integer")
+    elif not path.name.startswith(item_id(n) + "-"):
+        out.append(f"file name must start with {item_id(n) + '-'!r}")
     for key, allowed in (("status", STATUS), ("sev", SEV), ("src", SRC)):
         if key in meta and meta[key] not in allowed:
             out.append(f"{key} {meta[key]!r} not in {sorted(allowed)}")
@@ -144,7 +143,6 @@ def problems(path: Path, meta: dict) -> list[str]:
 
 def check() -> int:
     bad = 0
-    seen_id: dict[str, Path] = {}
     seen_n: dict[int, Path] = {}
     for path in files():
         try:
@@ -154,11 +152,10 @@ def check() -> int:
             bad += 1
             continue
         errs = problems(path, meta)
-        for key, seen in (("id", seen_id), ("n", seen_n)):
-            v = meta.get(key)
-            if v in seen:
-                errs.append(f"{key} {v!r} also used by {seen[v].name}")
-            seen[v] = path
+        n = meta.get("n")
+        if n in seen_n:
+            errs.append(f"n {n!r} also used by {seen_n[n].name}")
+        seen_n[n] = path
         for e in errs:
             print(f"{path.relative_to(ROOT)}: {e}")
         bad += len(errs)
@@ -179,18 +176,18 @@ def excerpt(body: str) -> str | None:
 
 
 def artifact_data(path: Path) -> tuple[str, dict]:
-    """A file as its artifact document: the header minus ``id``, ``file``
-    (the file name) and ``body`` — the Markdown below the header, or its
+    """A file as its artifact id and document: the header, ``file`` (the
+    file name) and ``body`` — the Markdown below the header, or its
     head with ``excerpt: true`` when the whole is over BODY_MAX."""
     meta, body = parse(path)
     body = body.rstrip("\n")
-    data = {k: v for k, v in meta.items() if k != "id"}
+    data = dict(meta)
     data["file"] = path.name
     head = excerpt(body)
     data["body"] = body if head is None else head
     if head is not None:
         data["excerpt"] = True
-    return meta["id"], json.loads(json.dumps(data, default=str))
+    return item_id(meta["n"]), json.loads(json.dumps(data, default=str))
 
 
 def doc(paths: list[str]) -> int:
@@ -266,11 +263,14 @@ def pull(dump: str) -> int:
     for i, r in sorted(remote.items()):
         rd = r["data"]
         if i not in paths:
-            meta = {"id": i, **{k: v for k, v in rd.items() if k in KEYS}}
+            meta = {k: v for k, v in rd.items() if k in KEYS}
+            if i != item_id(meta.get("n", 0)):
+                print(f"# {i} is not items/i<n> for its n {meta.get('n')!r}: skipped", file=sys.stderr)
+                continue
             for k in ("created", "updated"):
                 if k in meta:
                     meta[k] = iso(meta[k])
-            path = TASKS / f"{expected_prefix(i)}{slug(str(rd.get('title', '')))}.md"
+            path = TASKS / f"{i}-{slug(str(rd.get('title', '')))}.md"
             write(path, meta, str(rd.get("body", "")))
             changed.append(f"{i} new: {path.name}")
             continue
@@ -283,7 +283,7 @@ def pull(dump: str) -> int:
             new_meta["review"] = reviews
         if iso(rd.get("updated")) > iso(meta.get("updated")):
             for k in KEYS:
-                if k in ("id", "review"):
+                if k in ("n", "review"):
                     continue
                 if k in rd:
                     new_meta[k] = iso(rd[k]) if k in ("created", "updated") else rd[k]

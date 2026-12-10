@@ -1,5 +1,4 @@
 ---
-id: i7
 n: 7
 title: Items 1 and 4 make task 28 more useful than its place suggests
 status: open

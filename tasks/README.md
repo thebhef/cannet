@@ -22,29 +22,28 @@ uv run --no-project --with pyyaml python .claude/skills/task-tracker/scripts/tas
 The `check-tasks` pre-commit hook runs the check on any commit that
 touches this directory.
 
-## File names
+## Numbers and file names
 
-| Item | `id` | File name |
-|---|---|---|
-| Numbered task | `t0143` | `0143-reload-rejoins-the-session.md` |
-| Backlog entry | `b012` | `b012-<slug>.md` |
-| Any other item (a finding, a defect, owner input) | `i284` | `i284-<slug>.md` |
+Every item — task, backlog entry, finding — has one number, `n`, and
+**`n` is its identifier: it never changes**, whatever the item becomes.
+The file is `i<n>-<slug>.md` (`i19-misc-fixes.md`) and the artifact
+document `items/i<n>`. A new item takes the next free `n`; the slug is
+free to change, the number is not.
 
-Task numbers are stable identifiers, not the sequence. A new numbered
-task takes the next free number. A new backlog entry or finding takes
-the next free `n` (below) as its `i`/`b` number.
+Tasks opened before this scheme were numbered separately ("Task 133"),
+and ADRs, commits and PRs still use those numbers. They live on in the
+item's title and `kind`. New items get no task number.
 
 ## Front matter
 
 ```yaml
 ---
-id: t0143                  # required; matches the file name
-n: 19                      # required; the artifact's display number, unique
-title: 'Task 143: A Webview Reload Rejoins the Running Session'   # required
+n: 19                      # required; the item's number and identifier, matches the file name
+title: 'Task 133: Misc Fixes'   # required
 status: doing              # required: open | doing | parked | done
 sev: un                    # required: hi | md | lo | un (untriaged) — the priority
 src: roadmap               # where it came from: roadmap | pending | backlog | history | page
-kind: Task 143             # free text, shown on the collapsed row
+kind: Task 133             # free text, shown on the collapsed row
 area: 0.10.x — fix and stabilize
 released: v0.10.0          # done work: first tag containing it, or Unreleased
 created: '2026-12-10'
@@ -101,7 +100,7 @@ ADRs, not the other way round.
 ## The backlog
 
 Things noticed in passing that don't belong in the current step are
-items with `src: backlog`, `status: open` and a `b` id. Add one instead
+items with `src: backlog` and `status: open`. Add one instead
 of doing drive-by work. Review and prune them when a new task is
 planned; a growing backlog is a signal to fold entries into a task or
 drop them (`status: done` with a line saying why, or delete the file).
@@ -129,5 +128,5 @@ entry on the task it concerns. It replaces the old owner review queue:
 - **A ruling is work to do**: whoever pulls it in acts on it (closes the
   task out, changes the design, files the follow-up) and notes that in
   the body's status log.
-- **A finding that belongs to no task** becomes its own `i` item.
+- **A finding that belongs to no task** becomes its own item.
 - Filing an entry is never a reason to stop work.

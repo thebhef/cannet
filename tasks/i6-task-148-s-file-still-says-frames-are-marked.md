@@ -1,5 +1,4 @@
 ---
-id: i6
 n: 6
 title: Task 148's file still says frames are marked `undelivered`, which contradicts ADR 0061
 status: open

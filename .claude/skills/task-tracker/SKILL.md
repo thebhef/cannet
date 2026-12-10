@@ -15,9 +15,10 @@ artifact, the **cannet running backlog**:
 
 - URL: https://claude.ai/artifact/XyHnbhok4dVCAoxHcBEUz1
 - slug: `face27e0-8380-45d2-9171-abf3e016c4be`
-- database collection `items`; an item `tNNNN` / `bN` / `iN` is the
-  document `items/<id>`. Its fields are the file's header (minus `id`),
-  `file` (the file name) and `body`, the Markdown below the header. A
+- database collection `items`. Every item's number `n` is its one,
+  permanent identifier: the file `tasks/i<n>-<slug>.md` is the document
+  `items/i<n>`. Never renumber an item. Its fields are the file's
+  header, `file` (the file name) and `body`, the Markdown below the header. A
   body over 2,500 characters goes over as its opening sections with
   `excerpt: true`; the page links to the full file and does not let the
   owner edit an excerpt.
@@ -50,7 +51,7 @@ your scratchpad, never in the repository.
   the review entry's date and text), always;
 - every header field, and a whole (not excerpt) body, when the artifact's
   `updated` is later than the file's;
-- an item the owner made in the artifact, as a new `iN-<slug>.md` file.
+- an item the owner made in the artifact, as a new `i<n>-<slug>.md` file.
 
 It lists on stderr the items whose artifact copy differs on the file's
 own date — either side may have moved, so compare and carry those by
@@ -80,7 +81,7 @@ file; then `db_write` one `update` with the changed fields and
 `ifVersion` from the read (a new item: `set`, data from `doc`).
 
 **No artifact tools** (a phase subagent, CI, another surface): still
-edit the file, and end your report with `artifact not synced: <ids>` so
+edit the file, and end your report with `artifact not synced: <numbers>` so
 whoever has the tools syncs it.
 
 ## What to record, and where
@@ -94,8 +95,8 @@ whoever has the tools syncs it.
 | you open a PR for it | a `prs` entry, `state: open` |
 | that PR merges or closes | `state: merged` and `merged: 'YYYY-MM-DD'`, or `state: closed` |
 | anything the owner should rule on, accept or know | a `review` entry (kinds below) |
-| a finding that belongs to no task | a new `iN` item (next free `n`) |
-| a cleanup or follow-up idea | a new `bN` item — overseer only; phase agents report it instead |
+| a finding that belongs to no task | a new item (next free `n`) |
+| a cleanup or follow-up idea | a new item with `src: backlog` — overseer only; phase agents report it instead |
 
 Bump `updated` on every edit. `sev` is the priority (`hi`, `md`, `lo`,
 `un` untriaged); the owner sets it — don't change it unasked.

@@ -1,5 +1,4 @@
 ---
-id: i284
 n: 284
 title: The closing window says it is writing the capture on every exit
 status: open

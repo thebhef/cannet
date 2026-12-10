@@ -1,6 +1,6 @@
 ---
 name: implement-phase
-description: Implement one groomed phase of a roadmap task on its own branch, ending in a single squashed commit whose message reads as the PR description. Use when an overseer delegates a phase from tasks/NNNN-*.md, or when you are asked to deliver one self-contained increment of a planned task.
+description: Implement one groomed phase of a roadmap task on its own branch, ending in a single squashed commit whose message reads as the PR description. Use when an overseer delegates a phase from a tasks/i<n>-*.md task, or when you are asked to deliver one self-contained increment of a planned task.
 ---
 
 <what-to-do>
@@ -18,7 +18,7 @@ Four rules are absolute and say so.
 
 - Repo `CLAUDE.md` — the working agreement: TDD, surgical changes,
   docs in the same commit as the code.
-- The task file `tasks/NNNN-*.md`, **all of it**, and its header's
+- The task file `tasks/i<n>-*.md`, **all of it**, and its header's
   `review` entries. Prior
   phases' status logs are where they left you warnings.
 - The ADRs governing what you are touching.
@@ -266,7 +266,7 @@ Where it goes:
   needing a yes or no, or something nobody has dispositioned. Recording
   rulings is the overseer's job; never edit or rule an existing entry.
 - **Mirror it to the artifact** if you have its tools; otherwise say
-  `artifact not synced: <ids>` in your report.
+  `artifact not synced: <numbers>` in your report.
 
 Filing an item is never a reason to stop.
 
@@ -324,7 +324,7 @@ One commit, green, then report — short, in this order:
   run is a red job.
 - the release binary's path (no installer — see § above)
 - status-log, blockers, review and PR entries you added, and
-  `artifact not synced: <ids>` if you could not mirror them
+  `artifact not synced: <numbers>` if you could not mirror them
 - what you deviated on, and why
 
 Do not push, open a PR, or merge. The overseer takes it from there.

@@ -1,5 +1,4 @@
 ---
-id: i134
 n: 134
 title: add metrics around startup and shutdown time;
 status: open

@@ -43,7 +43,7 @@ Record resolutions in the task file as dated grooming notes; update
 
 ## 2. Phases
 
-Every task in `tasks/NNNN-*.md` is broken into phases before
+Every task in `tasks/` is broken into phases before
 implementation starts. If the task file has no slicing structure,
 groom one with the user. **Present the phase list before launching
 anything.**
@@ -255,7 +255,7 @@ points at it. Its `kind`:
 4. **`acceptance`** — finished work: what to look for when checking it.
 5. **`housekeeping`** — owed at close-out.
 
-A finding that belongs to no task becomes its own `i` item.
+A finding that belongs to no task becomes its own item (next free `n`).
 
 Two rules keep it useful:
 

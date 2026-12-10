@@ -1,5 +1,4 @@
 ---
-id: i285
 n: 285
 title: Close-out housekeeping for the doc-closeout-2 stack
 status: open
