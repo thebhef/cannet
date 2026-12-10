@@ -70,6 +70,15 @@ per-machine store, not a second policy: the rules above are unchanged,
 and whichever surface accepted a server, every client on the machine
 inherits the decision.
 
+*Amended 2026-12-09:* the rustls crypto provider is `aws-lc-rs`, not
+`ring`, and the link agrees the post-quantum hybrid key exchange
+X25519MLKEM768 over TLS 1.3 or is refused. The generated identity is
+ECDSA P-384; a persisted identity of another key type is replaced at
+startup, which changes the fingerprint and takes the hard-stop path
+above once per client. See
+[ADR 0064](0064-post-quantum-key-exchange.md). Pinning and the token
+are unchanged.
+
 ## Why
 
 **TOFU over a CA requirement.** Requiring operators to provision

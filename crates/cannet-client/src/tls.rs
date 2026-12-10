@@ -55,7 +55,7 @@ impl CertPin {
     /// The pin matching the certificate whose DER encoding is `der`.
     #[must_use]
     pub fn from_cert_der(der: &[u8]) -> Self {
-        let digest = ring::digest::digest(&ring::digest::SHA256, der);
+        let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, der);
         let mut bytes = [0u8; 32];
         bytes.copy_from_slice(digest.as_ref());
         Self(bytes)
@@ -222,12 +222,18 @@ pub(crate) fn pinned_client_config(
     expected: Option<CertPin>,
     observed: ObservedPin,
 ) -> ClientConfig {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    // The X25519MLKEM768 hybrid over TLS 1.3 and nothing else (ADR
+    // 0064): a server that cannot agree it is refused, pin or no pin,
+    // because a classical session could be recorded now and decrypted
+    // later.
+    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+    provider.kx_groups = vec![rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768];
+    let provider = Arc::new(provider);
     let mut config = ClientConfig::builder_with_provider(provider.clone())
-        .with_safe_default_protocol_versions()
-        // Only fails when the provider supports no version at all,
-        // which `ring` does not do.
-        .expect("the ring provider supports TLS 1.2 and 1.3")
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        // Only fails when the provider has no TLS 1.3 cipher suite,
+        // which `aws-lc-rs` does not do.
+        .expect("the aws-lc-rs provider supports TLS 1.3")
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(PinVerifier {
             expected,
@@ -273,7 +279,7 @@ pub(crate) type PinnedConnector = tower::util::BoxCloneService<
 /// A connector for `Endpoint::connect_with_connector` that terminates
 /// TLS against a pinned certificate.
 ///
-/// tonic 0.12's own `ClientTlsConfig` cannot carry a custom certificate
+/// tonic's own `ClientTlsConfig` (as of 0.14) cannot carry a custom certificate
 /// verifier, so a pinning client has to bring its own transport: a
 /// `tower` service from URI to byte stream, dialled by tonic in place of
 /// its built-in connector.
@@ -370,6 +376,107 @@ mod tests {
         assert_eq!(interfaces.interfaces.len(), 1);
 
         server.abort();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_handshake_agrees_a_post_quantum_hybrid_key_exchange() {
+        // The one group either end offers (ADR 0064).
+        let (identity, _dir) = generate_identity();
+        let (addr, server) = spawn_tls_server(&identity).await;
+        let pin = CertPin::parse(&identity.fingerprint().to_string()).unwrap();
+        let observed: ObservedPin = Arc::new(Mutex::new(None));
+        let config = Arc::new(pinned_client_config(Some(pin), observed));
+
+        let uri: Uri = format!("http://localhost:{}", addr.port()).parse().unwrap();
+        let stream = connect_pinned(uri, config).await.expect("pinned handshake");
+        let (_, connection) = stream.inner().get_ref();
+        let group = connection
+            .negotiated_key_exchange_group()
+            .expect("a TLS 1.3 handshake has agreed a group")
+            .name();
+        assert_eq!(group, rustls::NamedGroup::X25519MLKEM768);
+
+        server.abort();
+    }
+
+    /// A bare TLS listener presenting `identity` from a server built
+    /// on `provider` and limited to `version` — a stand-in for a
+    /// server that does not offer what a cannet server does. It
+    /// accepts one connection and reports whether the handshake
+    /// completed.
+    async fn spawn_bare_tls_listener(
+        identity: &ServerIdentity,
+        provider: rustls::crypto::CryptoProvider,
+        version: &'static rustls::SupportedProtocolVersion,
+    ) -> (SocketAddr, JoinHandle<bool>) {
+        use rustls::pki_types::pem::PemObject as _;
+        use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+
+        let certs = CertificateDer::pem_slice_iter(identity.cert_pem())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        let key = PrivateKeyDer::from_pem_slice(identity.key_pem()).unwrap();
+        let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+            .with_protocol_versions(&[version])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(certs, key)
+            .unwrap();
+        config.alpn_protocols = vec![b"h2".to_vec()];
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            let (tcp, _) = listener.accept().await.unwrap();
+            acceptor.accept(tcp).await.is_ok()
+        });
+        (addr, handle)
+    }
+
+    /// Whether a pinned client holding the right pin completes a
+    /// handshake with a bare listener built as given.
+    async fn pinned_handshake_completes(
+        provider: rustls::crypto::CryptoProvider,
+        version: &'static rustls::SupportedProtocolVersion,
+    ) -> bool {
+        let (identity, _dir) = generate_identity();
+        let (addr, server) = spawn_bare_tls_listener(&identity, provider, version).await;
+        let pin = CertPin::parse(&identity.fingerprint().to_string()).unwrap();
+        let observed: ObservedPin = Arc::new(Mutex::new(None));
+        let config = Arc::new(pinned_client_config(Some(pin), observed));
+
+        let uri: Uri = format!("http://localhost:{}", addr.port()).parse().unwrap();
+        let client = connect_pinned(uri, config).await.is_ok();
+        let server = server.await.unwrap();
+        assert_eq!(client, server, "both ends see the same handshake outcome");
+        client
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_pinned_client_refuses_a_server_offering_only_classical_key_exchange() {
+        use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
+
+        // The control: the listener as a cannet server would have it.
+        assert!(pinned_handshake_completes(default_provider(), &rustls::version::TLS13).await);
+
+        let classical = rustls::crypto::CryptoProvider {
+            kx_groups: vec![kx_group::X25519, kx_group::SECP256R1, kx_group::SECP384R1],
+            ..default_provider()
+        };
+        assert!(
+            !pinned_handshake_completes(classical, &rustls::version::TLS13).await,
+            "the right pin must not buy a session without the hybrid (ADR 0064)"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_pinned_client_refuses_a_tls_1_2_server() {
+        use rustls::crypto::aws_lc_rs::default_provider;
+
+        assert!(
+            !pinned_handshake_completes(default_provider(), &rustls::version::TLS12).await,
+            "TLS 1.2 has no post-quantum key exchange"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]

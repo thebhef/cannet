@@ -75,7 +75,7 @@ async fn spawn_recording_upstream() -> (SocketAddr, Arc<Mutex<Vec<Option<String>
     let svc = cannet_server::VirtualBusServerImpl::new(config).into_service();
     let handle = tokio::spawn(async move {
         let _ = Server::builder()
-            .layer(tonic::service::interceptor(record))
+            .layer(tonic::service::InterceptorLayer::new(record))
             .add_service(svc)
             .serve_with_incoming(stream)
             .await;

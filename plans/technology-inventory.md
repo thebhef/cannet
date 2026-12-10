@@ -148,9 +148,21 @@ without reshaping callers.
 
 - Network transport: **tonic / gRPC over HTTP/2** + **prost** —
   `adopted` (Phase 2). Schema in `crates/cannet-wire`, `tonic-build`
-  codegen on both ends. See [`../docs/adr/0004-grpc-wire-protocol.md`](../docs/adr/0004-grpc-wire-protocol.md).
-- **tonic `tls` feature (rustls 0.23, `ring` backend)** — `adopted`
-  (Task 42) on `cannet-server` and `cannet-client`.
+  codegen on both ends. *2026-12-09:* tonic 0.12 → 0.14 and prost
+  0.13 → 0.14 (ADR 0064). tonic 0.14 moves prost support out into
+  `tonic-prost` (runtime codec) and `tonic-prost-build` (codegen,
+  replacing `tonic-build`'s `compile_protos`); both are MIT and new
+  to the lock. `tower` 0.4 → 0.5 in `cannet-client` to match tonic.
+  Source changes: `TcpIncoming::new` → `TcpIncoming::bind` plus
+  `with_nodelay`, and `service::interceptor` → `InterceptorLayer::new`. See [`../docs/adr/0004-grpc-wire-protocol.md`](../docs/adr/0004-grpc-wire-protocol.md).
+- **tonic `tls` feature (rustls 0.23)** — `adopted`
+  (Task 42) on `cannet-server` and `cannet-client`. *Since tonic
+  0.14 (2026-12-09)* it is `tls-aws-lc` on `cannet-server`.
+  `cannet-client` takes no tonic TLS feature: its pinned connector
+  does the TLS. The crypto
+  provider was `ring` until 2026-12-09 and is now `aws-lc-rs`; see the
+  entry below and
+  [ADR 0064](../docs/adr/0064-post-quantum-key-exchange.md).
   Transport security for the production cannet server's public
   endpoint per
   [ADR 0041](../docs/adr/0041-remote-connection-security.md). Not a
@@ -163,9 +175,36 @@ without reshaping callers.
   everything in the tree stays on that one backend (see the Task 42
   plan review, B1). Loopback links stay plaintext; the wire
   crate does not hard-require TLS.
+- **rustls `aws-lc-rs` provider (`aws-lc-rs` 1.19 / `aws-lc-sys`
+  0.47)** (Rust over C; ISC, Apache-2.0, MIT, BSD-3-Clause — see each
+  crate's manifest) — `adopted` 2026-12-09 for `cannet-server` and
+  `cannet-client`. It replaces `ring` as the rustls provider, so the
+  key exchange can be the post-quantum hybrid X25519MLKEM768, which
+  both crates require
+  ([ADR 0064](../docs/adr/0064-post-quantum-key-exchange.md)). rustls
+  is taken with `features = ["aws_lc_rs", "prefer-post-quantum", "std",
+  "logging", "tls12"]`, and `tokio-rustls` with `aws_lc_rs`. The
+  `tls12` feature stays only so tests can dial and serve TLS 1.2 and
+  see it refused; neither crate's own configuration enables 1.2. The
+  lock holds rustls 0.23.48, `rustls-webpki` 0.103.17 and `rcgen`
+  0.14.12, all of which carry stable ML-DSA, so a later
+  move to an ML-DSA certificate is a change of key type, not of
+  versions. The
+  earlier reasons for rejecting it did not hold up when tested.
+  - **The runtime clash** was about mixing providers, and the explicit
+    provider installs already avoid it.
+  - **The toolchain cost** did not appear. `aws-lc-sys` built with
+    its `CC` builder (no CMake) even with CMake installed, and rustls
+    selects the prebuilt-NASM option for Windows.
+
+  Measured cost: a clean build of the two crates with tests went from
+  35 s to 52 s (4-core Linux), then 48 s once the tonic 0.14 upgrade
+  stopped `ring` building at all. `aws-lc-rs`
+  is also a direct dependency of both crates, for SHA-256 and the
+  CSPRNG, and `rcgen` runs on it too.
 - **A hand-written pinning connector, not `hyper-rustls`** —
   `adopted` (Task 42) for `cannet-client`; `hyper-rustls` 0.27
-  `rejected`. tonic 0.12's `ClientTlsConfig` cannot carry a custom
+  `rejected`. tonic 0.12's `ClientTlsConfig` (still true in 0.14) cannot carry a custom
   `ServerCertVerifier`, so a fingerprint-pinning client has to dial
   through `Endpoint::connect_with_connector` with its own
   `rustls::ClientConfig` (and set `alpn_protocols = [b"h2"]` itself —
@@ -189,13 +228,20 @@ without reshaping callers.
   cert-generation crate (used by rustls' own test infra); alternative
   is shelling out to `openssl`, which reintroduces a runtime binary
   dependency. Taken with
-  `default-features = false, features = ["crypto", "pem", "ring"]` —
-  its default `aws-lc-rs` backend would collide with rustls-`ring`
-  at runtime (plan review, B1) and cost a cmake/C toolchain.
-- **`ring` 0.17** — `adopted` (Task 42), direct dep of
-  `cannet-server`; already in the tree as rustls' crypto backend.
-  Supplies SHA-256 for the certificate fingerprint (and later the
-  token's CSPRNG and constant-time compare), so no `sha2`.
+  `default-features = false, features = ["crypto", "pem", "aws_lc_rs"]`
+  *since 2026-12-09* (ADR 0064), so every primitive cannet calls comes
+  from one library; before that it was on `ring`, to match rustls. The
+  generated key is ECDSA P-384.
+- **`ring` 0.17** — `adopted` (Task 42), `rejected` 2026-12-09
+  (ADR 0064). It was rustls' crypto backend and the direct source of
+  the fingerprint's SHA-256 and the token's CSPRNG. All of those now
+  come from `aws-lc-rs`, whose `digest` and `rand` modules have the
+  same API. It is no longer a direct dependency. It is still compiled
+  in only because tonic 0.12's `tls` feature enables it. (`aws-lc-rs`
+  supplies the SHA-256 now, so there is still no `sha2`.) Since the
+  tonic 0.14 upgrade it is not built at all. It appears in
+  `Cargo.lock` only because `rustls-webpki`'s `alloc` feature names
+  `ring?/alloc`, which Cargo records without activating it.
 - **`rustls-pemfile` 2** — `adopted` (Task 42), direct dep of
   `cannet-server`; already in the tree under `tonic/tls`. Extracts
   the end-entity certificate's DER from the PEM the fingerprint is
@@ -1081,7 +1127,7 @@ crate retained long-term).
   the mechanical half of the wire compatibility rule (package-major,
   additive only within a major); the written half lives in the proto
   header and its ADR. A single static binary, pinned by version in
-  `ci.yml`; not used for codegen (tonic-build and grpcio-tools keep
+  `ci.yml`; not used for codegen (tonic-prost-build and grpcio-tools keep
   that), so no build dependency changes. Paired with a check that every
   checked-in python gencode tree still matches the proto. Apache-2.0.
 

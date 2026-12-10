@@ -793,6 +793,19 @@ Flags:
   identity is the same on every later run. The private key file is
   created readable by its owner only. `--bind 127.0.0.1:50051` restricts
   the server to its own machine and stays plaintext.
+
+  The generated key is ECDSA P-384. A server that finds an identity
+  of another key type in its data directory — one an earlier build
+  generated — replaces it at startup, so its fingerprint changes once
+  and every client is asked to accept the new one. The token is kept.
+
+  A TLS endpoint agrees the post-quantum hybrid key exchange
+  X25519MLKEM768 over TLS 1.3 and nothing else
+  ([ADR 0064](docs/adr/0064-post-quantum-key-exchange.md)), so traffic
+  recorded off the network cannot be decrypted later by a quantum
+  computer. A client that cannot offer it is refused: a cannet GUI or
+  `cannet-client` from before this, or a Python client whose
+  interpreter links an OpenSSL older than 3.5.
 - `--no-tls` — serve a routable bind in the clear anyway: no TLS, no
   token. The one escape hatch, for an operator who wants the hardware
   unprotected and says so out loud. Has no effect on a loopback bind,
@@ -804,6 +817,7 @@ Flags:
   fingerprint**, and every client that pinned the old one has to
   accept the new one — the certificate as a whole is the identity, so
   re-keying and re-issuing look the same from the client's side.
+  Supplied material is served as given, whatever its key type.
 - `--token <value>` — accept this bearer token from clients for this
   run instead of the generated one; nothing is written. A command line
   is visible to every process lister on the machine, so prefer
@@ -3544,7 +3558,8 @@ the panel (or opens one) and clears the badge.
 
 **Wire-level surface**. `cannet-wire`'s `Envelope` grew a fifth
 variant — `LogMessage { ts, level, source, message }` — alongside
-`Error`. The two are distinct: `Error` still ends the session, a
+`Error`. The two are distinct: an `Error` refuses a request (and
+`CODE_BUSY` ends the session), a
 `Log` is informational and the session continues. The host's
 `system_log::bridge_wire_log` translates an incoming wire log into
 the local bus; Phase 8's vendor sidecar is the first real producer.

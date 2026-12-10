@@ -9,10 +9,14 @@
 //! prove the server side terminates TLS correctly.
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use cannet_core::BusConfig;
 use cannet_server::{install_crypto_provider, ServerIdentity, VirtualBusServerImpl};
 use cannet_wire::proto::{cannet_server_client::CannetServerClient, ListInterfacesRequest};
+use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
+use rustls::crypto::CryptoProvider;
+use rustls::{ClientConfig, ClientConnection, NamedGroup, RootCertStore, SupportedProtocolVersion};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_stream::wrappers::TcpListenerStream;
@@ -120,6 +124,88 @@ async fn a_plaintext_client_gets_nowhere_against_the_tls_port() {
     assert!(
         outcome.is_some(),
         "a plaintext client must not reach a TLS endpoint"
+    );
+
+    handle.abort();
+}
+
+/// One bare TLS handshake against `addr` from a client built on
+/// `provider` and limited to `version`, trusting `identity`'s
+/// certificate. Answers the key exchange group it agreed.
+///
+/// rustls directly, not tonic: the point is a client whose offer
+/// differs from anything a cannet client sends.
+async fn handshake(
+    addr: SocketAddr,
+    identity: &ServerIdentity,
+    provider: CryptoProvider,
+    version: &'static SupportedProtocolVersion,
+) -> std::io::Result<NamedGroup> {
+    let mut roots = RootCertStore::empty();
+    for cert in rustls_pemfile::certs(&mut identity.cert_pem()) {
+        roots.add(cert?).unwrap();
+    }
+    let config = ClientConfig::builder_with_provider(Arc::new(provider))
+        .with_protocol_versions(&[version])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    tokio::task::spawn_blocking(move || {
+        let name = "localhost".try_into().unwrap();
+        let mut connection = ClientConnection::new(Arc::new(config), name).unwrap();
+        let mut socket = std::net::TcpStream::connect(addr)?;
+        while connection.is_handshaking() {
+            connection.complete_io(&mut socket)?;
+        }
+        Ok(connection
+            .negotiated_key_exchange_group()
+            .expect("a finished handshake has agreed a group")
+            .name())
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_tls_1_3_client_offering_the_hybrid_agrees_it() {
+    let (addr, identity, _dir, handle) = spawn_tls_server().await;
+
+    let group = handshake(addr, &identity, default_provider(), &rustls::version::TLS13)
+        .await
+        .expect("the hybrid over TLS 1.3 is what the server serves");
+    assert_eq!(group, NamedGroup::X25519MLKEM768);
+
+    handle.abort();
+}
+
+#[tokio::test]
+async fn a_client_offering_only_classical_key_exchange_is_refused() {
+    let (addr, identity, _dir, handle) = spawn_tls_server().await;
+
+    // Everything rustls offers short of a post-quantum group (ADR
+    // 0064): a session agreed on any of these could be recorded now
+    // and decrypted later.
+    let classical = CryptoProvider {
+        kx_groups: vec![kx_group::X25519, kx_group::SECP256R1, kx_group::SECP384R1],
+        ..default_provider()
+    };
+    let outcome = handshake(addr, &identity, classical, &rustls::version::TLS13).await;
+    assert!(
+        outcome.is_err(),
+        "a classical-only client must not get a session, got {outcome:?}"
+    );
+
+    handle.abort();
+}
+
+#[tokio::test]
+async fn a_tls_1_2_client_is_refused() {
+    let (addr, identity, _dir, handle) = spawn_tls_server().await;
+
+    let outcome = handshake(addr, &identity, default_provider(), &rustls::version::TLS12).await;
+    assert!(
+        outcome.is_err(),
+        "TLS 1.2 has no post-quantum key exchange and must not be served, got {outcome:?}"
     );
 
     handle.abort();
