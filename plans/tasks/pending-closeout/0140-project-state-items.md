@@ -129,6 +129,8 @@ remove, and the run toggle landed.
   mdf-export-oracle/rustdoc/sidecar-freeze lanes are unreachable — the
   diff touches only `apps/gui/src/*.ts(x)`.
 
+- 2026-12-06 — owner (queue walk): **accepted**. Queue § 4 entry deleted.
+
 ## Blockers / side effects
 
 (none yet)
