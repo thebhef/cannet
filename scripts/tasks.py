@@ -145,6 +145,8 @@ def order() -> int:
 
 def doc(paths: list[str]) -> int:
     for p in paths:
+        if Path(p).name == "README.md":
+            continue
         i, data = artifact_data(Path(p))
         print(json.dumps({"path": f"items/{i}", "data": data}, ensure_ascii=False))
     return 0
