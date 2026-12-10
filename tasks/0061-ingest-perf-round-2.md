@@ -5,10 +5,8 @@ title: 'Task 61: Ingest Perf Round 2'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #8 · task 61'
+kind: Task 61
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 8
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

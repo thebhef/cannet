@@ -5,10 +5,8 @@ title: 'Task 25: CAN HW + Virtual-Bus Bug Fixes'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #5 · task 25'
+kind: Task 25
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 5
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

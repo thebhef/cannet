@@ -5,10 +5,8 @@ title: 'Task 82: Engine-Native Resource Monitoring'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #9 · task 82'
+kind: Task 82
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 9
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

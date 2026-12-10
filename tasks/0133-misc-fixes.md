@@ -5,10 +5,8 @@ title: 'Task 133: Misc Fixes'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #11 · task 133'
+kind: Task 133
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 11
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

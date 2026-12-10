@@ -5,10 +5,8 @@ title: 'Task 85: Extended Multiplexing End to End'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #12 · task 85'
+kind: Task 85
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 12
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

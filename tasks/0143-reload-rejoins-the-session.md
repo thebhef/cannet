@@ -5,10 +5,8 @@ title: 'Task 143: A Webview Reload Rejoins the Running Session'
 status: doing
 sev: un
 src: roadmap
-kind: '0.10.x #12 · task 143'
+kind: Task 143
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 12
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

@@ -5,10 +5,8 @@ title: 'Task 22: CANopen'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #9 · task 22'
+kind: Task 22
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 9
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: EDS ingestion and SDO / PDO decoding.

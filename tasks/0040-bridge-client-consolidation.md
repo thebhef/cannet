@@ -5,10 +5,8 @@ title: 'Task 40: bridge_client / cannet-client Session-Machinery Consolidation'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #15 · task 40'
+kind: Task 40
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 15
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

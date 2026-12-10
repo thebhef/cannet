@@ -5,10 +5,8 @@ title: 'Task 39: Automotive Ethernet Signals'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #14 · task 39'
+kind: Task 39
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 14
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

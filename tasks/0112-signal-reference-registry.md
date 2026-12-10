@@ -5,10 +5,8 @@ title: 'Task 112: The Signal Reference Registry'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #5 · task 112'
+kind: Task 112
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 5
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

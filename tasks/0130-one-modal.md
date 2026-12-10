@@ -5,10 +5,8 @@ title: 'Task 130: One Modal'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #7 · task 130'
+kind: Task 130
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 7
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

@@ -5,10 +5,8 @@ title: 'Task 31: macOS Integration Issues'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #7 · task 31'
+kind: Task 31
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 7
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

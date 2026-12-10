@@ -5,10 +5,8 @@ title: 'Task 119: Example DBCs for the Duplicate-Id Collision'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #3 · task 119'
+kind: Task 119
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 3
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

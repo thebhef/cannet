@@ -36,7 +36,7 @@ repos:
         language: system
         files: '^tasks/'
         pass_filenames: false
-        entry: uv run --no-project --with pyyaml python scripts/tasks.py check
+        entry: uv run --no-project --with pyyaml python .claude/skills/task-tracker/scripts/tasks.py check
 
       # --- Shared wire package (libs/cannet-python-wire) ---
       #

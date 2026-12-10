@@ -37,7 +37,7 @@ dependencies, and plain `uv run <cmd>` for runtime.
 ## Planning
 
 The `plans/` and `tasks/` directories are the source of truth for what we're
-building and in what order. Treat it as living documentation, not historical record.
+building and how urgently. Treat it as living documentation, not historical record.
 
 - **`plans/features.md`** — the target feature set. Edit when scope changes.
 - **`tasks/`** — every item of planned, running and finished work, one
@@ -47,12 +47,11 @@ building and in what order. Treat it as living documentation, not historical rec
   findings (`iN-*.md`). This directory is the persistent store; the
   owner's live view of it is the running-backlog artifact, kept in step
   by the **task-tracker** skill.
-  - **The roadmap** is the tasks with a `milestone` and `order`, in
-    that order (`scripts/tasks.py order` lists it) — the canonical
-    implementation order. Don't start a later task before the current
-    one meets its exit criteria, and don't quietly expand a task's
-    scope — if something needs to move, update the task's file (and
-    its order) first. A task in progress is `status: doing`; one with
+  - **Priority** is each item's `sev` (`hi`, `md`, `lo`; `un` is
+    untriaged), set by the owner; there is no separate roadmap order.
+    Finish a task you have started before starting another, and don't
+    quietly expand a task's scope — if something needs to move, update
+    the task's file first. A task in progress is `status: doing`; one with
     every exit criterion met carries an `acceptance` review entry until
     the owner closes it out (`status: done`, `released`). Finished
     task files stay.
@@ -70,7 +69,7 @@ building and in what order. Treat it as living documentation, not historical rec
   are growing, that's a signal to fold items into a phase or drop them.
 - **`plans/ungroomed-user-feedback.md`** — feedback from real use by any
   user (owner or the initial user network), grouped but ungroomed. Not a
-  task (no roadmap slot, no exit criteria) and not the backlog (that is
+  task (no priority, no exit criteria) and not the backlog (that is
   for things noticed while building). Capture feedback here verbatim-ish;
   items leave only by being groomed into a task, folded into one, or
   dropped.
@@ -198,8 +197,7 @@ layers of documentation, and each has a specific job:
   build it on every supported OS, and how do I run it. Update it
   whenever any of those answers change (new module, new dependency,
   new prerequisite, new run command).
-- **`plans/` and `tasks/`** — the rationale, the roadmap and the task
-  files. See "Planning" above.
+- **`plans/` and `tasks/`** — the rationale and the task files. See "Planning" above.
 - **rustdoc on crate roots and stable public APIs** — the contract for
   in-process consumers. When a public type or trait changes shape, its
   rustdoc changes with it, in the same commit.
@@ -210,8 +208,8 @@ Rules:
   A behavioral change without a corresponding doc update is incomplete.
 - **Source code references ADRs only — never plan docs.** Comments and
   rustdoc may cite an ADR (the durable decision) but must not point at
-  anything under `plans/` or `tasks/` (the roadmap, task files,
-  backlog, technology-inventory) or name a task number. The roadmap and tasks
+  anything under `plans/` or `tasks/` (task files, backlog,
+  technology-inventory) or name a task number. Tasks
   track state and churn, so a code reference to them rots; ADRs record
   what _is_. When a comment needs rationale, cite the ADR or state the
   reason inline.
@@ -226,7 +224,7 @@ Rules:
 
 Follow the roadmap, in order. When reality forces a change:
 
-1. Update the relevant `tasks/NNNN-*.md` file — its order, scope or exit
+1. Update the relevant `tasks/NNNN-*.md` file — its scope or exit
    criteria — (and any other affected planning doc) **before** writing
    code that diverges from it.
 2. Note why the change was needed in the commit message.

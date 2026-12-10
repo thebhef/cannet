@@ -997,8 +997,12 @@ crate retained long-term).
   artifact (a claude.ai artifact whose database is the owner's live
   view). Format in `tasks/README.md`. Rejected: one JSON/YAML file per
   item (task bodies are long prose) and keeping the lists as separate
-  Markdown files (three copies of state that drifted).
-- **PyYAML** — `adopted` 2026-12-10 for `scripts/tasks.py`, the task-file
+  Markdown files (three copies of state that drifted). Reconsidered
+  2026-12-10 when the owner allowed JSON files to ease the round trip
+  with the artifact: kept Markdown, since agents edit the bodies daily
+  and a JSON string body diffs as one line; the task-tracker script's
+  `pull` / `push` does the round trip instead.
+- **PyYAML** — `adopted` 2026-12-10 for the task-tracker skill's `scripts/tasks.py`, the task-file
   checker (pre-commit) and artifact sync helper. Run through
   `uv run --no-project --with pyyaml`, so no project depends on it.
 - **Pinned toolchains** — `adopted` so local and CI run identical

@@ -5,10 +5,8 @@ title: 'Task 162: System Dimension'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #16 · task 162'
+kind: Task 162
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 16
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

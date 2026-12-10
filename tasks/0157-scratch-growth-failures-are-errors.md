@@ -5,10 +5,8 @@ title: 'Task 157: A Scratch That Cannot Grow Is an Error, Not a Panic'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #1 · task 157'
+kind: Task 157
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 1
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

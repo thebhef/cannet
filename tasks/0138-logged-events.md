@@ -5,10 +5,8 @@ title: 'Task 138: Events in Logged BLFs'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #3 · task 138'
+kind: Task 138
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 3
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

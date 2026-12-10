@@ -5,10 +5,8 @@ title: 'Task 124: One Toolbar'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #6 · task 124'
+kind: Task 124
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 6
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

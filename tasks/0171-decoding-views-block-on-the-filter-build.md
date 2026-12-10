@@ -5,10 +5,8 @@ title: 'Task 171: Decoding Views Must Not Block on the Filter Build'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #1 · task 171'
+kind: Task 171
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 1
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

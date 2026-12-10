@@ -5,10 +5,8 @@ title: 'Task 77: Catch-Up Decode Off the Serve Path'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #10 · task 77'
+kind: Task 77
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 10
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

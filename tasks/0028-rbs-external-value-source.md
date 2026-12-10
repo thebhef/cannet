@@ -5,10 +5,8 @@ title: 'Task 28: RBS External Value-Source Binding'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #13 · task 28'
+kind: Task 28
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 13
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

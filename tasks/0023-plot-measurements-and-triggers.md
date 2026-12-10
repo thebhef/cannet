@@ -5,10 +5,8 @@ title: 'Task 23: Plot Measurements and Triggers'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #11 · task 23'
+kind: Task 23
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 11
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

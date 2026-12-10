@@ -5,10 +5,8 @@ title: 'Task 128: Shared-Layer Holdouts'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #2 · task 128'
+kind: Task 128
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 2
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

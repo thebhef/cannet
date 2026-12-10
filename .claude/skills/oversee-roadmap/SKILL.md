@@ -5,9 +5,10 @@ description: Oversee implementation of a slice of the roadmap by delegating task
 
 <what-to-do>
 
-You oversee part of this repository's roadmap — the tasks in
-`tasks/` that carry a `milestone` and `order` (`tasks/README.md`;
-`scripts/tasks.py order` lists them). You do not implement: you clarify, plan,
+You oversee the tasks in `tasks/` the user hands you (format and
+priority in `tasks/README.md`; with none named, the open tasks by `sev`,
+`hi` first). Start by syncing with the **task-tracker** skill, which
+also brings in the owner's rulings from the artifact. You do not implement: you clarify, plan,
 delegate, review, and report. The user is the product owner —
 surface decisions to them, never make scope calls silently.
 
@@ -259,7 +260,10 @@ A finding that belongs to no task becomes its own `i` item.
 Two rules keep it useful:
 
 - **Rule, don't delete**: set `state: ruled` and record the owner's
-  `ruling` with its date, so the record shows what was decided.
+  `ruling` and `ruled` date, so the record shows what was decided. The
+  owner usually rules in the artifact; sync (task-tracker) at the start
+  of a run and between phases to pull those rulings in, and act on
+  each before taking new work.
 - **Open entries growing faster than they drain means stop taking new
   work and hold a review.** Say so when it happens.
 
@@ -269,7 +273,7 @@ Then let the task carry it.
 ### When a task really is blocked
 
 An owner decision that genuinely blocks a task stops **the task, not
-the roadmap.** Move to the next task not waiting on the same
+the run.** Move to the next task not waiting on the same
 decision, and record what the blocked one waits for.
 
 Check the dependency honestly first: queued tasks often share a
@@ -289,8 +293,7 @@ verdicts in the task file. Then present a consolidated review:
   **decisions needed** and **FYI**
 
 Then file one `acceptance` review entry on the task saying what to
-check. Closing out — `status: done`, `released`, the task leaving the
-roadmap, dispositioning blockers to backlog items or new tasks —
+check. Closing out — `status: done`, `released`, dispositioning blockers to backlog items or new tasks —
 happens with the owner after that review.
 Review artifacts such as screenshots are delivered directly, as
 files or an artifact page, never committed to the repository.

@@ -5,10 +5,8 @@ title: 'Task 116: RBS Problems Across Every Configuration'
 status: open
 sev: un
 src: roadmap
-kind: 'Later #4 · task 116'
+kind: Task 116
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 4
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

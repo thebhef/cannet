@@ -5,10 +5,8 @@ title: 'Task 79: Restore-Then-Import + Scratch Isolation'
 status: open
 sev: un
 src: roadmap
-kind: '0.10.x #4 · task 79'
+kind: Task 79
 area: 0.10.x — fix and stabilize
-milestone: 0.10.x
-order: 4
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

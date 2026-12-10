@@ -5,10 +5,8 @@ title: 'Task 159: Math Pyramids Persist Like Any Other Series'
 status: doing
 sev: un
 src: roadmap
-kind: 'Later #2 · task 159'
+kind: Task 159
 area: Beyond 0.10.x — feature rework and architecture
-milestone: later
-order: 2
 updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-

@@ -13,7 +13,7 @@ project's wiring; Phase 8 adds per-vendor hardware adapters; Phase 9
 makes captures persistable through Save Capture (notes ride inside
 the BLF as `GLOBAL_MARKER` records — no sidecar files per ADR 0010),
 and offers a Recent captures list in the toolbar. See
-[`tasks/`](tasks/) for the roadmap and every task, and [`plans/`](plans/)
+[`tasks/`](tasks/) for every task and its priority, and [`plans/`](plans/)
 for the feature set and technology choices.
 
 ## Downloads
@@ -272,8 +272,8 @@ libs/
                  drift.
 
 plans/           Living planning docs (see CLAUDE.md).
-tasks/           One file per task, backlog item and finding; the roadmap
-                 is their milestone/order headers (tasks/README.md).
+tasks/           One file per task, backlog item and finding, with its
+                 priority and review feedback (tasks/README.md).
 ```
 
 ## Prerequisites
