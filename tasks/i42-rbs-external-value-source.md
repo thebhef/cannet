@@ -7,13 +7,19 @@ src: roadmap
 kind: Task 28
 area: Beyond 0.10.x — feature rework and architecture
 created: '2026-07-01'
-updated: '2026-08-14'
+updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Cannet connects out to a value-source server that streams sparse
   `(signal, value)` updates by name; RBS applies them as overrides and
   keeps its own cadence/CRC/counters. Lets an external, out-of-repo sim
   (e.g. an EV drive cycle) drive the RBS.
+review:
+- date: '2026-12-10'
+  kind: finding
+  state: open
+  by: status audit
+  text: 'Folded in from item 7: this task is the clean answer to item 4 — an external drive-cycle source feeding RBS on a virtual bus gives moving signals with no hardware and no BLF replay, so it does not depend on item 1. Worth a `sev` from the owner.'
 ---
 
 Let an external, project-specific process (e.g. an EV drive-cycle

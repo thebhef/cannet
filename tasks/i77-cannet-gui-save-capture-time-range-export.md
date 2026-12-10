@@ -1,13 +1,14 @@
 ---
 n: 77
 title: '`cannet-gui` Save Capture: **time-range export**'
-status: open
+status: done
 sev: un
 src: backlog
 kind: '[feat]'
 area: GUI chrome and cross-cutting
+released: Unreleased
 created: '2026-06-10'
-updated: '2026-10-08'
+updated: '2026-12-10'
 found: Imported from plans/backlog.md at doc-closeout-2 (c09c27c)
 ---
 
@@ -22,3 +23,7 @@ are skipped; `GLOBAL_MARKER` and `EVENT_COMMENT` records whose
 timestamps fall inside the range come along; the written
 `FileStatistics.measurement_start_time` is the chosen start, not
 the session start.
+
+## Status log
+
+- 2026-12-10 — status audit: done — the export dialog takes a time range — bounds, timeline, event ticks and presets including the plot's window (daf9c99, #469). A cursor pair as a range source was not built; the plot-window preset covers it.

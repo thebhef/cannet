@@ -1,13 +1,13 @@
 ---
 n: 12
 title: 'Task 25: CAN HW + Virtual-Bus Bug Fixes'
-status: open
+status: doing
 sev: un
 src: roadmap
 kind: Task 25
 area: 0.10.x — fix and stabilize
 created: '2026-06-10'
-updated: '2026-08-04'
+updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   The hardware/virtual-bus verify-and-fix pass (post-clear negative
@@ -193,3 +193,7 @@ stale comment.
   `PlotPanel.handlePlotClear` comment corrected.
 - `decimatePoints` and its test are removed (dead code — the plot
   cache is replaced wholesale on each resample, not accumulated).
+
+## Status log
+
+- 2026-12-10 — status audit: in progress — `decimatePoints` removed (cb8e50b #116); the colour-advance bug is superseded by stable per-signal colours. Left: the post-clear negative timestamp has no root cause or regression test (re-run the repro; the host-side trace window may have fixed it), and the ADR 0024 rustdoc on `TraceStore` is not written.

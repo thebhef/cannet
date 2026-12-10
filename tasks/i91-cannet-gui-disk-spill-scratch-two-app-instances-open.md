@@ -1,13 +1,14 @@
 ---
 n: 91
 title: '`cannet-gui` disk-spill scratch: **two app instances open the same project''s cache and stomp it**'
-status: open
+status: done
 sev: un
 src: backlog
 kind: '[bug]'
 area: Host crates, wire, and sidecar
+released: Unreleased
 created: '2026-07-01'
-updated: '2026-10-08'
+updated: '2026-12-10'
 found: Imported from plans/backlog.md at doc-closeout-2 (c09c27c)
 ---
 
@@ -27,3 +28,7 @@ Options: an OS advisory lock / lockfile in the cache dir taken at boot
 RAM-only), or a per-instance subdir keyed by pid with the identity
 gate scanning siblings. Decide the contract (single-instance-wins vs.
 multi-instance-isolated) when picking up.
+
+## Status log
+
+- 2026-12-10 — status audit: done — a project's cache directory is held exclusively for the session with an exclusive lock and holder record (0f54e7c, #524; `crates/cannet-spill/src/scratch_lock.rs`).

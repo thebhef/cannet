@@ -1,13 +1,13 @@
 ---
 n: 40
 title: 'Task 23: Plot Measurements and Triggers'
-status: open
+status: doing
 sev: un
 src: roadmap
 kind: Task 23
 area: Beyond 0.10.x — feature rework and architecture
 created: '2026-06-10'
-updated: '2026-08-27'
+updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Triggers, math channels, per-series offset / gain, export.
@@ -61,3 +61,7 @@ all three are "control this axis myself."
 - still seeing double-plot points frequently; not sure whether issue with tx timing, rx, or plot
 
 (Vertical area resize and per-unit enum packing moved to Task 32.)
+
+## Status log
+
+- 2026-12-10 — status audit: in progress — math channels landed as math signals (3df41f1 #475, 0d38f6f #477); drag-a-plot-area shipped 2026-08-08. Left: triggers, per-series offset/gain, CSV/image export of the visible window, and the measurement-strip rework (`MEASUREMENT_STRIP_DRAWS=false`).

@@ -1,13 +1,13 @@
 ---
 n: 89
 title: Sweep task-step-number comments (`6d`, `Step 3`, …) out of source
-status: open
+status: doing
 sev: un
 src: backlog
 kind: '[cleanup]'
 area: Host crates, wire, and sidecar
 created: '2026-07-26'
-updated: '2026-10-08'
+updated: '2026-12-10'
 found: Imported from plans/backlog.md at doc-closeout-2 (c09c27c)
 ---
 
@@ -29,3 +29,7 @@ phase-number / `plans/` references to fold into the same pass:
 `apps/gui/src/DatabasePanel.tsx:263`,
 `apps/gui/src-tauri/src/tests.rs:1907`, and several under
 `servers/cannet-local-sidecar/`.
+
+## Status log
+
+- 2026-12-10 — status audit: in progress — d97cb36 swept the GUI and the 2026-08-14 sites are clean. Left: the `6c-*`/`6d`/`Step N` tags in cannet-spill, `signal_cache.rs` and `trace_store/flush.rs`.

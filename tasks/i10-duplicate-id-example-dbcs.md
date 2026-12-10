@@ -1,13 +1,13 @@
 ---
 n: 10
 title: 'Task 119: Example DBCs for the Duplicate-Id Collision'
-status: open
+status: doing
 sev: un
 src: roadmap
 kind: Task 119
 area: 0.10.x — fix and stabilize
 created: '2026-08-25'
-updated: '2026-08-30'
+updated: '2026-12-10'
 found: plans/tasks at doc-closeout-2 (9923a4c)
 summary: |-
   Two DBCs that collide on one bus plus a project assigning both, so the
@@ -60,3 +60,7 @@ and this is what is not.
 3. **The perf harness's project is untouched.**
 4. **The owner has looked**, and queue row 1.33a is struck with their
    verdict — accept the marking as-is, or a follow-up task.
+
+## Status log
+
+- 2026-12-10 — status audit: in progress — the colliding example set landed (`examples/colliding-dbcs/`, eceb32e #432, 35ed5ca #452). Left: the recipe does not spell out the Database panel's winner/loser marking, and the owner's look (exit 4) is not recorded.
