@@ -2360,7 +2360,7 @@ trace panel's window, is session-only). Notes are session-scoped (the
 plot panels read and write a shared host store) and persist to disk
 inside the BLF as `GLOBAL_MARKER` records (no sidecar — ADR 0010) —
 see the Phase-9 section below. (Still pending — see
-[`tasks/0023-plot-measurements-and-triggers.md`](tasks/0023-plot-measurements-and-triggers.md) and the backlog items in `tasks/`:
+[`tasks/i40-plot-measurements-and-triggers.md`](tasks/i40-plot-measurements-and-triggers.md) and the backlog items in `tasks/`:
 per-trace y offset/gain and log scale, triggers, math channels,
 CSV/image export.)
 

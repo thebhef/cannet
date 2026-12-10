@@ -1,6 +1,6 @@
 # Capture formats: pcap, pcapng, and friends
 
-Research notes for [Task 39](../../../tasks/0039-ethernet-signals.md). Gathered
+Research notes for [Task 39](../../../tasks/i43-ethernet-signals.md). Gathered
 2026-07; verify library versions when the work starts.
 
 ## pcap vs pcapng

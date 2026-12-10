@@ -1,6 +1,6 @@
 # Model impact: what changes downstream of the frame pump
 
-Design notes for [Task 39](../../../tasks/0039-ethernet-signals.md) stage 3, based
+Design notes for [Task 39](../../../tasks/i43-ethernet-signals.md) stage 3, based
 on the current code (2026-07). This is the map of what a non-CAN event
 source touches; the stage-3 ADR will fix the actual design.
 

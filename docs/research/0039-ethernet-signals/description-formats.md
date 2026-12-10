@@ -1,6 +1,6 @@
 # Description formats: there is no open "Ethernet DBC"
 
-Research notes for [Task 39](../../../tasks/0039-ethernet-signals.md). Gathered
+Research notes for [Task 39](../../../tasks/i43-ethernet-signals.md). Gathered
 2026-07; verify library status when the work starts.
 
 No DBC-equivalent lightweight open exchange format exists for
