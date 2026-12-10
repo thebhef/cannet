@@ -209,7 +209,7 @@ pub struct Settings {
     /// business either is what makes the restriction cost nothing.
     pub reopen_last_project: bool,
     /// Which color theme the app renders in — one of [`THEMES`], default
-    /// `dark`, which is the only look the app had before this existed.
+    /// `realdark`, the neutral dark theme.
     ///
     /// The frontend owns what a theme *is* (a set of CSS custom
     /// properties plus the JS color source that paints the canvas); the
@@ -746,7 +746,7 @@ pub const TIME_DISPLAYS: &[&str] = &["elapsed", "calendar"];
 /// The themes [`Settings::theme`] accepts. The names are the frontend's
 /// `ThemeName` spellings and the value of its `data-theme` attribute,
 /// since the value crosses the IPC verbatim.
-pub const THEMES: &[&str] = &["dark", "light", "lighthk"];
+pub const THEMES: &[&str] = &["dark", "light", "lighthk", "realdark", "llama"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -759,7 +759,7 @@ impl Default for Settings {
             show_developer_settings: false,
             system_log_min_level: "info".to_string(),
             reopen_last_project: true,
-            theme: "dark".to_string(),
+            theme: "realdark".to_string(),
             notice_dwell_ms: 3_000,
             plot_fetch_interval_ms: 67,
             view_refresh_interval_ms: 250,

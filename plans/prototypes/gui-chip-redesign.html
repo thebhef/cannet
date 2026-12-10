@@ -6,8 +6,7 @@
 <title>The chip language — GUI polish prototype</title>
 <style>
 /* Dark tokens: verbatim from apps/gui/src/index.css :root.
-   Light: verbatim from its [data-theme="light"] block, except the few
-   marked (*) — carried across from the task 89 / 101 / 107 prototypes. */
+   Light: verbatim from its [data-theme="light"] block. */
 :root {
   --divider:#2c3444; --divider-subtle:#1f2630;
   --surface-app:#0e1116; --surface-canvas:#0b1220; --surface-field:#0f172a;
@@ -16,15 +15,15 @@
   --surface-toolbar-control-hover:#2a3447;
   --text-body:#d8dee9; --text-data:#c5d2e0; --text-label:#e6ecf5; --text-muted:#94a3b8;
   --text-faint:#64748b; --text-dim:#475569; --text-message:#93c5fd; --text-source:#a5b4fc;
-  --border-subtle:#243040; --border-wash:rgb(255 255 255 / 0.14);
-  --border-wash-strong:rgb(255 255 255 / 0.28);
+  --border-subtle:#1f2630; --border-wash:rgb(255 255 255 / 0.12);
+  --border-wash-strong:rgba(255, 255, 255, 0.15);
   --accent-marker:#4ecbff;
   --warn-border:#eab308; --warn-text:#fbbf24;
   --danger-text:#f87171;
   --ok-text:#4ade80; --ok-dot:#22c55e;
   --modified-marker:#4f8ef7; --modified-text:#4f8ef7;
-  --surface-pop:#111827; --shadow-menu:rgba(0,0,0,0.45);
-  --scope-text:#5eead4;
+  --surface-pop:#111827; --shadow-menu:rgba(0, 0, 0, 0.4);
+  --scope-text:#58b09c;
   --danger-badge:#dc2626; --text-on-solid:#fff;
 }
 :root[data-theme="light"] {
@@ -37,12 +36,12 @@
   --text-body:#1f2937; --text-data:#3b4757; --text-label:#0f172a; --text-muted:#5b6879;
   --text-faint:#78849a; --text-dim:#98a3b3; --text-message:#1d4ed8; --text-source:#4338ca;
   --border-subtle:#d8dce3; --border-wash:rgb(15 23 42 / 0.14);
-  --border-wash-strong:rgb(15 23 42 / 0.28);
-  --accent-marker:#0263a8;              /* (*) */
-  --warn-border:#b8860b;                /* (*) */
-  --warn-text:#7a4a06;
-  --danger-text:#a01212;                /* (*) */
-  --ok-text:#116434; --ok-dot:#16a34a;
+  --border-wash-strong:rgba(15, 23, 42, 0.2);
+  --accent-marker:#0369a1;
+  --warn-border:#d0a017;
+  --warn-text:#a1620a;
+  --danger-text:#b91c1c;
+  --ok-text:#15803d; --ok-dot:#16a34a;
   --modified-marker:#2563eb; --modified-text:#1d4ed8;
   --surface-pop:#ffffff; --shadow-menu:rgba(15,23,42,0.18);
   --scope-text:#166f5c;

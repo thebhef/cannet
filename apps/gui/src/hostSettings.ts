@@ -237,7 +237,7 @@ export function defaultSettings(): Settings {
     show_developer_settings: false,
     system_log_min_level: "info",
     reopen_last_project: true,
-    theme: "dark",
+    theme: "realdark",
     notice_dwell_ms: 3000,
     plot_fetch_interval_ms: 67,
     view_refresh_interval_ms: 250,

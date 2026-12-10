@@ -78,3 +78,39 @@ prototyped as an **intent latch**: green while running, amber when
 started-but-disconnected (armed: engages on connect), stop latches
 off regardless. The Logical-buses row's Connect/Disconnect is live
 so the armed↔running transition can be exercised.
+
+## themes.html
+
+Open it in a browser (file:// is fine). A gallery of the GUI's chrome
+under each theme: header toolbar and status bar, every chip / badge
+state, two dockview layouts (trace + database tree, plot + project
+panel), settings rows, fields, the command palette, a confirm modal and
+project-graph nodes. With no query it shows every theme side by side;
+`themes.html?theme=<name>` renders one theme full-size.
+
+It cannot drift from the app's look: it **links the live stylesheets**
+(`apps/gui/src/index.css`, dockview's and xyflow's) and carries no
+color of its own — the markup is the components' real class names, so a
+token or rule change shows up on reload. Forced `:hover` / `:focus`
+previews are cloned from the stylesheet's own rules at load. Each
+theme's dockview theme comes from its `dockview` field in `theme.ts`.
+
+Canvas colors (plot grid, axes, series in signal-wheel slots, cursors,
+event markers, chips, the wheels themselves) come from the real
+`theme.ts`, bundled with the icon registry and a text copy of
+`index.css` (used for the forced-state rules where a browser refuses to
+read a file:// stylesheet's rules). Rebuild after `theme.ts`, `Icon.tsx`
+or `index.css` changes, from this directory:
+
+```sh
+ESBUILD=../../apps/gui/node_modules/.pnpm/@esbuild+win32-x64@0.21.5/node_modules/@esbuild/win32-x64/esbuild.exe
+"$ESBUILD" theme-entry.ts --bundle --format=iife --loader:.css=text \
+  --alias:react=./react-shim.cjs \
+  '--tsconfig-raw={"compilerOptions":{"jsx":"react"}}' \
+  --outfile=theme-bundle.js
+```
+
+A new theme appears once it is added to `theme.ts` (`THEMES`) and
+`index.css` (its `:root[data-theme=…]` block) and the bundle is
+rebuilt; a theme the bundle lacks still renders its stylesheet colors,
+with the canvas falling back to dark and a note saying so.

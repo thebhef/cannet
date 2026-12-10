@@ -50,13 +50,13 @@ describe("startThemeSync", () => {
     expect(theme()).toBe(THEMES.light);
   });
 
-  // Dark is what `:root` already declares, so leaving the attribute off
-  // is the correct no-op — not a missed application.
-  it("leaves the document alone when the stored theme is the default", async () => {
+  // The default is `realdark`, not the `dark` that `:root` declares
+  // unattributed — so a fresh profile must still write the attribute.
+  it("applies realdark when nothing is stored", async () => {
     await hydrateSettings();
     stop = startThemeSync();
-    expect(document.documentElement.dataset.theme).toBeUndefined();
-    expect(activeTheme()).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("realdark");
+    expect(theme()).toBe(THEMES.realdark);
   });
 
   it("follows a later change of the setting, both ways", async () => {
@@ -94,7 +94,7 @@ describe("startThemeSync", () => {
     await hydrateSettings();
     startThemeSync()();
     await updateSettings({ theme: "light" });
-    expect(activeTheme()).toBe("dark");
+    expect(activeTheme()).toBe("realdark");
   });
 
   it("applies the lighthk theme when stored, distinct from light", async () => {

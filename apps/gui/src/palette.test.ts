@@ -72,7 +72,14 @@ describe.each(Object.values(THEMES))("$name wheels", (t) => {
 // stay on their hue; `lighthk` additionally rotates every slot a fifth of
 // the way onto its own axis, which is what makes its wheels part of that
 // theme rather than the light wheels on a different background.
-const HUE_BOUND: Record<string, number> = { light: 8, lighthk: 36 };
+// `realdark` and `llama` carry dark's wheels unchanged, so any
+// travel at all would be a mistake.
+const HUE_BOUND: Record<string, number> = {
+  light: 8,
+  lighthk: 36,
+  realdark: Number.MIN_VALUE,
+  llama: Number.MIN_VALUE,
+};
 
 describe("wheels are slot-matched across themes", () => {
   const themes = Object.values(THEMES);

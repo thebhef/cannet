@@ -494,6 +494,354 @@
 }
 /* === end lighthk theme tokens === */
 
+/* === realdark theme tokens ===
+   The same 134 roles, selected when the theme setting is `realdark` —
+   dark without the blue cast.
+
+   Derived from the dark values in OKLCH: every neutral role (surface,
+   text ramp, border — all of which lean blue in dark) keeps its
+   lightness and drops to zero chroma, so the contrast relationships
+   dark was built with carry over unchanged. Every accent keeps its
+   hue and lightness at about three quarters of its chroma, so the
+   state colors and node identities stay recognisable but sit quieter
+   on grey. With no hue separating the layers, depth is carried by
+   shadow and wash alone, and both are a step stronger than dark's.
+*/
+:root[data-theme="realdark"] {
+  /* Surfaces — panel, row and control backgrounds */
+  --divider: #343434;
+  --divider-subtle: #252525;
+  --surface-app: #111111;
+  --surface-badge-info: #1a1a1a;
+  --surface-bus-row: #1d1d1d;
+  --surface-bus-row-hover: #222222;
+  --surface-button-hover: #202020;
+  --surface-canvas: #121212;
+  --surface-cell-hover: #242424;
+  --surface-control: #141414;
+  --surface-control-hover: #404040;
+  --surface-field: #181818;
+  --surface-graph-toolbar: #252525;
+  --surface-hover: #242424;
+  --surface-hover-strong: #2a2a2a;
+  --surface-hover-subtle: #181818;
+  --surface-overlay: #191919;
+  --surface-pop: #181818;
+  --surface-raised: #292929;
+  --surface-row: #161616;
+  --surface-row-focused: #1f1f1f;
+  --surface-row-primary: #1d1d1d;
+  --surface-row-selected: #282828;
+  --surface-section-header: #1a1a1a;
+  --surface-sunken: #101010;
+  --surface-toggle-active: #323232;
+  --surface-toggle-active-alt: #2b2b2b;
+  --surface-toolbar-control: #222222;
+  --surface-toolbar-control-hover: #343434;
+  --surface-toolbar-summary: #202020;
+  --surface-tx-toolbar: #151515;
+
+  /* Text — the foreground ramp and the semantic text tints */
+  --text-applied: #95d0ed;
+  --text-badge-info: #a6a6a6;
+  --text-body: #dedede;
+  --text-data: #d0d0d0;
+  --text-debug: #878787;
+  --text-dim: #545454;
+  --text-ecu: #89e3d3;
+  --text-faint: #737373;
+  --text-label: #ebebeb;
+  --text-message: #a1c4ec;
+  --text-muted: #a2a2a2;
+  --text-on-accent: #f8fafc;
+  --text-on-solid: #fff;
+  --text-primary: #e7e7e7;
+  --text-secondary: #d4d4d4;
+  --text-signal-value: #f6e6a7;
+  --text-source: #aab6ea;
+
+  /* Borders, dividers and focus rings */
+  --border-badge-info: #404040;
+  --border-default: #343434;
+  --border-dim: #545454;
+  --border-dotted: #242424;
+  --border-hover: #4a4a4a;
+  --border-list: #1c1c1c;
+  --border-row: #161616;
+  --border-row-subtle: #1f1f1f;
+  --border-search-focus: #2d5aa8;
+  --border-soft: #292929;
+  --border-strong: #404040;
+  --border-subtle: #252525;
+  --field-focus-border: #75a6e2;
+  --focus-marker: #69bae4;
+  --focus-outline: #69bae4;
+
+  /* State: danger / warning / ok, plus markers and accents */
+  --accent-marker: #78c8ed;
+  --accent-progress: #78c8ed;
+  --accent-selected-bg: #1d4ed8;
+  --cursor-gold: #f5db7b;
+  --cursor-pink: #e77081;
+  --danger-badge: #dc2626;
+  --danger-border: #712e2b;
+  --danger-border-soft: #472f2f;
+  --danger-surface: #261616;
+  --danger-surface-deep: #3d1512;
+  --danger-surface-dim: #1b1111;
+  --danger-surface-strong: #712e2b;
+  --danger-text: #e3827f;
+  --danger-text-bright: #f4cece;
+  --danger-text-muted: #cb9291;
+  --danger-text-soft: #edadad;
+  --dev-border: #4a4028;
+  --dev-surface: #1b170d;
+  --dev-text: #d4a975;
+  --modified-marker: #6491db;
+  --modified-text: #6491db;
+  --ok-border: #2b443d;
+  --ok-dot: #5ebd75;
+  --ok-surface: #101917;
+  --ok-text: #78d693;
+  --scope-marker: #70ab9c;
+  --scope-text: #70ab9c;
+  --warn-border: #ddb75e;
+  --warn-border-dim: #463b1d;
+  --warn-border-notice: #6d3d26;
+  --warn-border-strong: #844a2d;
+  --warn-outline: #c78148;
+  --warn-surface: #3c2413;
+  --warn-surface-dim: #1d1a0f;
+  --warn-surface-notice: #1b1712;
+  --warn-text: #edc36a;
+  --warn-text-bright: #f2d57f;
+  --warn-text-em: #ddb75e;
+  --warn-text-truncation: #d3a560;
+  --error-text-bus: #e67369;
+  --error-text-dropped: #ea9765;
+
+  /* Project-graph node identities (fill + outline per kind) */
+  --node-bus-bar: #75a6e2;
+  --node-bus-border: #5486d8;
+  --node-bus-surface: #283f76;
+  --node-filter-border: #a2a2a2;
+  --node-filter-surface: #404040;
+  --node-gateway-border: #545454;
+  --node-plot-border: #58b2a4;
+  --node-plot-surface: #274b48;
+  --node-signals-border: #69bae4;
+  --node-signals-surface: #273a55;
+  --node-surface: #282828;
+  --node-trace-border: #57b289;
+  --node-trace-surface: #224b3d;
+  --node-transmit-border: #7653cb;
+  --node-transmit-surface: #372136;
+
+  /* Translucent layers: shadows, backdrops and washes */
+  --shadow-menu: rgba(0, 0, 0, 0.5);
+  --shadow-modal: rgb(0 0 0 / 0.6);
+  --shadow-inset: rgba(0, 0, 0, 0.3);
+  --overlay-backdrop: rgb(0 0 0 / 0.55);
+  --wash-light: rgba(255, 255, 255, 0.09);
+  --border-wash: rgb(255 255 255 / 0.13);
+  --border-wash-strong: rgba(255, 255, 255, 0.17);
+  --glow-focus: rgba(117, 166, 226, 0.45);
+  --scroll-thumb: rgb(162 162 162 / 0.25);
+  --accent-tint: rgba(120, 200, 237, 0.25);
+  --select-tint-soft: rgba(104, 112, 209, 0.15);
+  --select-tint: rgba(104, 112, 209, 0.35);
+  --select-tint-strong: rgba(104, 112, 209, 0.45);
+  --select-outline: rgba(104, 112, 209, 0.9);
+  --border-row-fade: rgba(41, 41, 41, 0.5);
+  --surface-head-fade: rgba(64, 64, 64, 0.45);
+  --danger-tint: rgba(136, 52, 47, 0.45);
+}
+/* === end realdark theme tokens === */
+
+/* === llama theme tokens ===
+   The same 134 roles, selected when the theme setting is
+   `llama` — after the late-90s desktop media-player skins.
+
+   Two materials. The chrome — the app body, buttons, toolbars, headers,
+   menus — is gunmetal: a blue-violet grey, with borders lighter than
+   the face they edge so a control reads as a raised bevel. Everything
+   that shows data — rows, fields, the canvas — is a black display, read
+   in phosphor green: text is green, the value being watched is white,
+   headings are the title bar's gold, and a selection is the playlist's
+   pure blue. Status accents keep their hue — a status dot still reads
+   as a status dot.
+*/
+:root[data-theme="llama"] {
+  /* Surfaces — panel, row and control backgrounds */
+  --divider: #4a4a6b;
+  --divider-subtle: #2c2c44;
+  --surface-app: #1c1c2b;
+  --surface-badge-info: #25253a;
+  --surface-bus-row: #0a0a12;
+  --surface-bus-row-hover: #14142a;
+  --surface-button-hover: #3d3d5c;
+  --surface-canvas: #000000;
+  --surface-cell-hover: #14143a;
+  --surface-control: #2e2e48;
+  --surface-control-hover: #4a4a6b;
+  --surface-field: #000000;
+  --surface-graph-toolbar: #2e2e48;
+  --surface-hover: #26263c;
+  --surface-hover-strong: #33334d;
+  --surface-hover-subtle: #222236;
+  --surface-overlay: #25253a;
+  --surface-pop: #232337;
+  --surface-raised: #3a3a57;
+  --surface-row: #000000;
+  --surface-row-focused: #0c0c30;
+  --surface-row-primary: #08080f;
+  --surface-row-selected: #0000c6;
+  --surface-section-header: #2a2a42;
+  --surface-sunken: #000000;
+  --surface-toggle-active: #50507a;
+  --surface-toggle-active-alt: #44446a;
+  --surface-toolbar-control: #33334d;
+  --surface-toolbar-control-hover: #4a4a6b;
+  --surface-toolbar-summary: #2a2a42;
+  --surface-tx-toolbar: #232337;
+
+  /* Text — the foreground ramp and the semantic text tints */
+  --text-applied: #7ad3fd;
+  --text-badge-info: #a8a8c4;
+  --text-body: #00d800;
+  --text-data: #00ff00;
+  --text-debug: #7f869e;
+  --text-dim: #4f6a52;
+  --text-ecu: #4cecd4;
+  --text-faint: #5f8a62;
+  --text-label: #e2c56a;
+  --text-message: #b8ff5c;
+  --text-muted: #7fb083;
+  --text-on-accent: #f8fafc;
+  --text-on-solid: #fff;
+  --text-primary: #00e000;
+  --text-secondary: #1cc81c;
+  --text-signal-value: #ffffff;
+  --text-source: #d9a441;
+
+  /* Borders, dividers and focus rings */
+  --border-badge-info: #5a5a7d;
+  --border-default: #55557a;
+  --border-dim: #454566;
+  --border-dotted: #2c2c44;
+  --border-hover: #7b7b9c;
+  --border-list: #2c2c44;
+  --border-row: #0a0a14;
+  --border-row-subtle: #14141f;
+  --border-search-focus: #2d5aa8;
+  --border-soft: #3a3a57;
+  --border-strong: #7b7b9c;
+  --border-subtle: #33334d;
+  --field-focus-border: #e2c56a;
+  --focus-marker: #ffd24a;
+  --focus-outline: #ffd24a;
+
+  /* State: danger / warning / ok, plus markers and accents */
+  --accent-marker: #53cbfd;
+  --accent-progress: #00e000;
+  --accent-selected-bg: #1d4ed8;
+  --cursor-gold: #fed945;
+  --cursor-pink: #fd5878;
+  --danger-badge: #dc2626;
+  --danger-border: #831518;
+  --danger-border-soft: #4f2b2b;
+  --danger-surface: #2b1313;
+  --danger-surface-deep: #470607;
+  --danger-surface-dim: #1e1010;
+  --danger-surface-strong: #831518;
+  --danger-text: #fe6b6d;
+  --danger-text-bright: #ffcaca;
+  --danger-text-muted: #dd8888;
+  --danger-text-soft: #fda4a4;
+  --dev-border: #4e3f18;
+  --dev-surface: #1c1707;
+  --dev-text: #e3a34e;
+  --modified-marker: #488dff;
+  --modified-text: #488dff;
+  --ok-border: #1e473d;
+  --ok-dot: #14c65c;
+  --ok-surface: #0c1a17;
+  --ok-text: #34e07a;
+  --scope-marker: #4fb19c;
+  --scope-text: #4fb19c;
+  --warn-border: #e9b31c;
+  --warn-border-dim: #4b3a02;
+  --warn-border-notice: #7b3204;
+  --warn-border-strong: #933f08;
+  --warn-outline: #d77814;
+  --warn-surface: #441f02;
+  --warn-surface-dim: #1e1a08;
+  --warn-surface-notice: #1c170f;
+  --warn-text: #fcbf14;
+  --warn-text-bright: #ffd237;
+  --warn-text-em: #e9b31c;
+  --warn-text-truncation: #e49e15;
+  --error-text-bus: #fd5d54;
+  --error-text-dropped: #fd8b42;
+
+  /* Project-graph node identities (fill + outline per kind) */
+  --node-bus-bar: #5ea5fc;
+  --node-bus-border: #3280ff;
+  --node-bus-surface: #1b3890;
+  --node-filter-border: #a8a8c4;
+  --node-filter-surface: #3a3a57;
+  --node-gateway-border: #55557a;
+  --node-plot-border: #21b7a6;
+  --node-plot-surface: #094f4a;
+  --node-signals-border: #1dbefe;
+  --node-signals-surface: #1b3a62;
+  --node-surface: #2e2e48;
+  --node-trace-border: #1eb882;
+  --node-trace-surface: #024e3b;
+  --node-transmit-border: #7e2ef7;
+  --node-transmit-surface: #3c1c3b;
+
+  /* Translucent layers: shadows, backdrops and washes */
+  --shadow-menu: rgba(0, 0, 0, 0.6);
+  --shadow-modal: rgb(0 0 0 / 0.65);
+  --shadow-inset: rgba(0, 0, 0, 0.45);
+  --overlay-backdrop: rgb(8 8 20 / 0.6);
+  --wash-light: rgba(200, 200, 235, 0.1);
+  --border-wash: rgb(200 200 235 / 0.18);
+  --border-wash-strong: rgba(200, 200, 235, 0.28);
+  --glow-focus: rgba(255, 210, 74, 0.45);
+  --scroll-thumb: rgb(123 123 156 / 0.55);
+  --accent-tint: rgba(83, 203, 253, 0.25);
+  --select-tint-soft: rgba(0, 0, 198, 0.25);
+  --select-tint: rgba(0, 0, 198, 0.5);
+  --select-tint-strong: rgba(0, 0, 198, 0.65);
+  --select-outline: rgba(80, 80, 255, 0.95);
+  --border-row-fade: rgba(58, 58, 87, 0.5);
+  --surface-head-fade: rgba(74, 74, 107, 0.45);
+  --danger-tint: rgba(158, 12, 19, 0.45);
+}
+/* === end llama theme tokens === */
+
+/* The dock chrome under llama. Dockview paints its tab strip
+   from its own theme object rather than the token layer, so the skin
+   re-values the `abyss` object's colors to the same two materials: a
+   gunmetal strip, a black display behind the visible panel, gold on the
+   active tab. */
+:root[data-theme="llama"] .dockview-theme-abyss {
+  --dv-color-abyss-dark: #000000;
+  --dv-color-abyss: #2e2e48;
+  --dv-color-abyss-light: #3a3a57;
+  --dv-color-abyss-lighter: #55557a;
+  --dv-color-abyss-accent: #e2c56a;
+  --dv-color-abyss-primary-text: #e2c56a;
+  --dv-color-abyss-secondary-text: #a8a8c4;
+  /* Tab labels. */
+  --dv-activegroup-visiblepanel-tab-color: #00e000;
+  --dv-activegroup-hiddenpanel-tab-color: #a8a8c4;
+  --dv-inactivegroup-visiblepanel-tab-color: #1cc81c;
+  --dv-inactivegroup-hiddenpanel-tab-color: #8a8aa8;
+}
+
 
 
 
