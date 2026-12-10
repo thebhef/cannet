@@ -129,9 +129,11 @@ describe("busHealthRows", () => {
     expect(r.applied).toBe("500k");
   });
 
-  it("reads an unbound, unconnected bus as absent all the way across", () => {
+  it("reads a bus with no binding row as unbound and absent all the way across", () => {
+    // No row and an explicit `no-interface` row are one state (ADR
+    // 0023, amended 2026-12-10), so both read "Unbound".
     const r = row("b3");
-    expect(r.stateText).toBe("Not connected");
+    expect(r.stateText).toBe("Unbound");
     expect(r.tone).toBe("off");
     expect(r.loadPercent).toBeNull();
     expect(r.tec).toBeNull();

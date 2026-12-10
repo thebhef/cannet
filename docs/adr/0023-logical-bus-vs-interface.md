@@ -2,7 +2,8 @@
 
 Status: accepted (2026-05-29); amended (2026-10-07) by
 [ADR 0061](0061-only-the-wire-writes-data.md) — frames aimed at a
-`NoInterface` bus leave no row
+`NoInterface` bus leave no row; amended (2026-12-10): a bus with no
+binding row is the same as `NoInterface`
 
 ## Decision
 
@@ -66,23 +67,23 @@ bus.
 
 ## `NoInterface`: connected to nothing, on purpose
 
-A logical bus can be deliberately connected to nothing. Picking
-"— no interface —" in the bus combo writes a `NoInterface` binding —
-a normal row, keyed by `bus_id` like any other kind, `server` and
-`interface` both empty. It is a persisted fact: a project reload
-must be able to tell "the user chose no interface" apart from "no
-one has wired this bus yet," and the absence of a row carries no
-such information to infer it from.
+A logical bus can be connected to nothing. Picking "— no interface
+—" in the bus combo writes a `NoInterface` binding — a normal row,
+keyed by `bus_id` like any other kind, `server` and `interface` both
+empty — and a bus with **no binding row at all means the same thing**
+(*amended 2026-12-10*). There is no third state: a new bus, and a bus
+in a project written before `NoInterface` existed, connects as
+unbound without anyone having to pick anything.
 
-That distinction is also the connect rule, previously an unrecorded
-owner ruling ("Refuse to connect without a bound bus," 2026-08-25):
+The connect rule:
 
-- **A bus with no binding row at all refuses the connect** for the
-  whole project, loudly, naming the bus. Nothing states that its
-  absence was deliberate, so the safer reading — something is
-  missing — stands.
-- **A bus bound to `NoInterface` connects along with the rest of the
-  project.** The host treats it as a bus with no wire: transmit and
+- **Only a project with no buses refuses the connect.** (Until
+  2026-12-10 a bus with no row refused it for the whole project, on
+  the reading that its absence might not be deliberate. In use that
+  made the row-less and `NoInterface` states look identical in the
+  combo while only one of them connected.)
+- **A bus bound to `NoInterface`, or with no row, connects along with
+  the rest of the project.** The host treats it as a bus with no wire: transmit and
   RBS frames aimed at it are refused and leave no row (*amended
   2026-10-07*, ADR 0061; they were once marked undelivered), with no
   up-front refusal, the same as any other bus whose wire has gone

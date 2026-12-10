@@ -241,10 +241,10 @@ describe("logical-bus row marker", () => {
   });
 
   it("reads a bus explicitly set to no interface as unbound too, not 'not connected'", async () => {
-    // Distinct from the case above (no binding row at all) in the
-    // model, but the same display: the host never opens a session for
-    // either, so both read "unbound" rather than the row falling back
-    // to "not connected" because it technically carries a binding.
+    // The same state as the case above (no binding row at all; ADR
+    // 0023), so the same display: both read "unbound" rather than the
+    // row falling back to "not connected" because it technically
+    // carries a binding.
     seedHost({ b1: { kind: "connected", applied: null } });
     renderPanel({
       buses: [

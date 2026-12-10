@@ -292,7 +292,7 @@ export function busHealthRows(inp: BusHealthInputs): BusHealthRow[] {
         ? (CONTROLLER_STATE_TEXT[controller.state] ?? controller.state)
         : connected
           ? "Connected"
-          : binding !== undefined && bindingKind(binding) === "no-interface"
+          : binding === undefined || bindingKind(binding) === "no-interface"
             ? "Unbound"
             : "Not connected",
       stateTitle: controller ? (CONTROLLER_STATE_TITLE[controller.state] ?? null) : null,

@@ -223,7 +223,7 @@ import {
 } from "./dockLayout";
 import { StatusBar, type StatusBarChip } from "./StatusBar";
 import { Toolbar } from "./Toolbar";
-import { summarizeConnection, unboundBusError, useConnectionStates } from "./connectionStates";
+import { noBusError, summarizeConnection, useConnectionStates } from "./connectionStates";
 import { useRbsAttentionCount } from "./rbsAttention";
 import {
   EMPTY_FOCUS_HISTORY,
@@ -2055,11 +2055,12 @@ export function App() {
       setState({ kind: "error", message, seq: connectAttemptRef.current });
     };
     // Refuse loudly rather than silently subscribing to nothing: a
-    // project with no buses, or with any bus that carries no
-    // interface binding, names what's missing.
-    const unboundError = unboundBusError(buses, interfaceBindings);
-    if (unboundError !== null) {
-      refuse(unboundError);
+    // project with no buses names what's missing. A bus with no
+    // binding row connects as unbound, like one set to no interface
+    // (ADR 0023).
+    const busError = noBusError(buses);
+    if (busError !== null) {
+      refuse(busError);
       return;
     }
     if (
@@ -4321,21 +4322,19 @@ export function App() {
   // The connection chip's state: the host's per-bus map, folded over
   // the project buses that carry a binding to a real interface. The
   // chip both reports the aggregate and is the control, so nothing
-  // says "connected" from two places. Buses explicitly set to no
-  // interface are named separately — they're unbound by choice, never
-  // sessioned, and don't belong in the `connected / bound` count.
+  // says "connected" from two places. Buses set to no interface — or
+  // with no binding row, which is the same thing (ADR 0023) — are
+  // named separately: they're never sessioned, and don't belong in
+  // the `connected / bound` count.
   const connectionSummary = useMemo(() => {
-    const named = (binding: InterfaceBinding) =>
-      buses.find((b) => b.id === binding.bus_id);
     const bound: { id: string; name: string }[] = [];
     const noInterface: { id: string; name: string }[] = [];
-    for (const binding of interfaceBindings) {
-      const bus = named(binding);
-      if (!bus) continue;
-      (bindingKind(binding) === "no-interface" ? noInterface : bound).push({
-        id: bus.id,
-        name: bus.name,
-      });
+    for (const bus of buses) {
+      const binding = interfaceBindings.find((b) => b.bus_id === bus.id);
+      (binding === undefined || bindingKind(binding) === "no-interface"
+        ? noInterface
+        : bound
+      ).push({ id: bus.id, name: bus.name });
     }
     return summarizeConnection(bound, connStates, remoteConnected, noInterface);
   }, [buses, interfaceBindings, connStates, remoteConnected]);

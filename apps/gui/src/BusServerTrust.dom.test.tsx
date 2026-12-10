@@ -151,6 +151,16 @@ describe("what a bus's binding says about its server", () => {
     ).toEqual({ kind: "ok" });
   });
 
+  it("says nothing about a bus set to no interface — it names no server", () => {
+    expect(
+      busServerTrust(
+        { kind: "no-interface", server: "", interface: "", bus_id: "b1" },
+        [],
+        new Set([""]),
+      ),
+    ).toEqual({ kind: "ok" });
+  });
+
   it("says nothing about a bus with no binding, the local driver, or a virtual bus", () => {
     expect(busServerTrust(null, [], new Set())).toEqual({ kind: "ok" });
     expect(

@@ -381,8 +381,8 @@ export function BusInterfaceCombo({
   // currently in any discovery snapshot (server unreachable, sidecar
   // still starting), the selection is still shown so the user can
   // see what the bus is bound to. No binding row and an explicit
-  // `no-interface` row both show as "— no interface —" — they read
-  // the same here; only the connect refusal tells them apart.
+  // `no-interface` row both show as "— no interface —": they are the
+  // same state (ADR 0023).
   let selectedValue: string;
   if (!binding || bindingKind(binding) === "no-interface") {
     selectedValue = COMBO_NONE;
@@ -608,7 +608,12 @@ export function busServerTrust(
   servers: readonly ServerRow[],
   needingTrust: ReadonlySet<string>,
 ): BusServerTrust {
-  if (!binding || isLocalBinding(binding) || localVbusId(binding) !== null) {
+  if (
+    !binding ||
+    bindingKind(binding) === "no-interface" ||
+    isLocalBinding(binding) ||
+    localVbusId(binding) !== null
+  ) {
     return { kind: "ok" };
   }
   const address = binding.server;

@@ -417,10 +417,6 @@ trip over it.
   other surfaces that default to "every bus" via a wildcard
   (sink/source selectors, transmit fan-out, etc.).
 
-- `[ux]` **Disable Connect, with a tooltip, while any bus lacks an
-  interface binding** — instead of (or ahead of) the loud refusal the
-  button currently gives on press. (Owner, task-117 review
-  2026-08-28.)
 - `[cleanup]` **`App.tsx`'s `handleSaveProjectRef` is written but never
   read** — the close-on-quit handler it was mirrored for reads
   `handleSaveAllRef` now, and the comment beside `dirtyRef` (~line 598)
