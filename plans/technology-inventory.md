@@ -989,6 +989,22 @@ crate retained long-term).
   test build and a release must be the same build to be worth
   anything, and a cross-platform bundle on every PR would undo the
   cheap-Linux-CI split.
+- **Task files: Markdown with a YAML front-matter header** — `adopted`
+  2026-12-10 for `tasks/`, replacing `plans/tasks/roadmap.md`,
+  `plans/backlog.md` and the owner review queue: one file per item, the
+  header carrying status, roadmap order, PR links and review feedback,
+  so each is machine-checkable and mirrors 1:1 into the running-backlog
+  artifact (a claude.ai artifact whose database is the owner's live
+  view). Format in `tasks/README.md`. Rejected: one JSON/YAML file per
+  item (task bodies are long prose) and keeping the lists as separate
+  Markdown files (three copies of state that drifted). Reconsidered
+  2026-12-10 when the owner allowed JSON files to ease the round trip
+  with the artifact: kept Markdown, since agents edit the bodies daily
+  and a JSON string body diffs as one line; the task-tracker script's
+  `pull` / `push` does the round trip instead.
+- **PyYAML** — `adopted` 2026-12-10 for the task-tracker skill's `scripts/tasks.py`, the task-file
+  checker (pre-commit) and artifact sync helper. Run through
+  `uv run --no-project --with pyyaml`, so no project depends on it.
 - **Pinned toolchains** — `adopted` so local and CI run identical
   versions (the workspace opts into `clippy::pedantic`, so a floating
   stable would keep breaking the `-D warnings` gate as new lints land).

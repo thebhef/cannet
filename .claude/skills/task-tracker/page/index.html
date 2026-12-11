@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cannet running backlog</title>
+<meta name="claude:search" content="A running backlog of cannet defects, gaps, roadmap tasks and planning drift, laid out as a list of collapsible items like an issue tracker. Each item opens to show its detail and can be edited in place, re-triaged by severity and status, filtered by source, or sent to Claude for refinement.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE    working handoff for engineers: plain, exact, scannable
+   IDEA     an issue tracker: a stack of folded tickets you open, edit and re-triage
+   PICTURE  the ticket stack itself, each fold showing number, title, severity and status
+   COLOUR   white ground, neutral greys and charcoal; red, gold and green only for severity and status
+   TYPE     IBM Plex Sans 700 / Plex Sans, Plex Mono for paths
+   LAYOUT   title and counts, a wrapping toolbar, then the tickets in one reading column */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#161616);--ink:light-dark(#1f1f1f,#ececec);--mute:light-dark(#5f5f5f,#a3a3a3);--line:light-dark(#dedede,#363636);--panel:light-dark(#f5f5f4,#202020);--navy:light-dark(#3d3d3d,#d6d6d6);--gold:#c9962f;--red:light-dark(#b42318,#ff8a80);--green:light-dark(#1a7f37,#56d364);--focus:light-dark(#1f1f1f,#ececec)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:960px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+.meta{color:var(--mute);margin:0 0 6px;max-width:72ch}
+code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.88em;overflow-wrap:anywhere;background:var(--panel);padding:1px 4px;border-radius:3px}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;font:13px/1.5 "IBM Plex Mono",monospace}
+pre code{background:none;padding:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:32px;padding:3px 10px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--navy)}
+button.pri{background:var(--navy);color:var(--bg);border-color:var(--navy);font-weight:600}
+button.warn{color:var(--red)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:4px 8px;min-height:32px}
+textarea{width:100%;font:14px/1.5 "IBM Plex Mono",monospace;min-height:260px;resize:vertical}
+.counts{display:flex;flex-wrap:wrap;gap:8px 20px;margin:18px 0 0;color:var(--mute);font-size:14px}
+.counts b{color:var(--ink);font-size:22px;margin-right:4px}
+.bar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:20px 0 10px;padding:8px 0;border-block:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.bar input[type=search]{flex:1 1 200px}
+.chips{display:flex;flex-wrap:wrap;gap:0;align-items:center}
+.chip{min-height:30px;padding:2px 9px;border-radius:0;font-size:14px;display:inline-flex;align-items:center;gap:4px}
+.chip+.chip{margin-left:-1px}
+.chip:first-of-type{border-radius:5px 0 0 5px}.chip:last-of-type{border-radius:0 5px 5px 0}
+.chip:hover,.chip:focus-visible{position:relative;z-index:1}
+.chip[aria-pressed=true]{background:var(--navy);color:var(--bg);border-color:var(--navy);position:relative;z-index:1}
+.chip[aria-pressed=true] .si{color:inherit}
+.si{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.si-hi{color:var(--red)}.si-md{color:var(--gold)}.si-lo{color:var(--navy)}.si-un{color:var(--mute)}
+.sevi{display:inline-flex}
+.sp{flex:1}
+.chips .lab{align-self:center;font-size:13px;color:var(--mute);margin-right:6px}
+.list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.item{border-bottom:1px solid var(--line);border-left:3px solid transparent;background:var(--bg)}
+.item.open{background:var(--panel);border-left-color:var(--line)}
+.item.hi,.item.open.hi{border-left-color:var(--red)}.item.md,.item.open.md{border-left-color:var(--gold)}
+.item.done{opacity:.62}
+.head{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:0 10px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:6px 10px;border-radius:0;min-height:36px}
+.head:hover{background:var(--panel)}
+.head .n{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+.head .t{font-size:15px;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding:2px 0}
+.head .k{display:block;font-size:12px;color:var(--mute);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item.open .head .t{display:block;font-weight:600;font-size:17px;padding:6px 0}
+.head .pills{display:flex;gap:6px;justify-content:flex-end;align-items:center}
+.head .chev{transition:transform .15s;color:var(--mute)}
+.item.open .chev{transform:rotate(90deg)}
+@media(prefers-reduced-motion:reduce){.head .chev{transition:none}}
+.pill{font-size:11px;font-weight:600;padding:0 5px;line-height:18px;border-radius:4px;white-space:nowrap;border:1px solid var(--line)}
+.pill.hi{color:var(--red);border-color:currentColor}.pill.md{color:var(--gold);border-color:currentColor}.pill.lo{color:var(--mute)}.pill.un{color:var(--mute);border-style:dashed}
+.prs{padding-left:18px;margin:4px 0 0}.prs li{margin:2px 0;max-width:none}.prs .gh{font-size:12px;color:var(--mute)}
+.prs .pill{margin-left:4px;vertical-align:1px}
+.pill.pr-merged{color:var(--green);border-color:currentColor}.pill.pr-open{color:var(--ink);border-color:currentColor}
+a{color:inherit;text-underline-offset:2px}
+.pill.rv{color:var(--gold);border-color:currentColor}
+.rev{display:flex;flex-direction:column;gap:8px}.re{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--bg)}.re.ruled{opacity:.7}
+.re .rh{margin:0;font-size:13px;color:var(--mute);display:flex;gap:6px;align-items:center;flex-wrap:wrap}.re .rh .sp{flex:1}.rulebtn{min-height:28px;font-size:13px}.ruleform{border-top:1px solid var(--line);margin-top:6px;padding-top:6px;display:flex;flex-direction:column;gap:6px}.ruleform textarea{width:100%;min-height:5em}.re p{margin:4px 0}.ruling{border-top:1px solid var(--line);margin-top:6px;padding-top:4px}
+.sum{font-size:15px;color:var(--ink)}
+.tbl{overflow-x:auto}.tbl table{border-collapse:collapse;font-size:14px;margin:6px 0}.tbl th,.tbl td{border:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}
+.pill.rel{color:var(--mute);font-weight:500}
+.pill.st-done{color:var(--green);border-color:currentColor}.pill.st-doing{color:var(--navy);border-color:currentColor}
+.body{padding:0 18px 16px calc(2.4em + 20px)}
+.body p,.body li{max-width:68ch}
+.body h3{font-size:15px;margin:18px 0 4px}
+.tags{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--mute);font-size:14px;margin:12px 0 0}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;align-items:center}
+.acts label{font-size:14px;color:var(--mute);display:flex;gap:6px;align-items:center}
+.ask{margin-top:12px;display:none;gap:8px;flex-direction:column}
+.ask.on{display:flex}
+.ask textarea{min-height:90px;font-family:inherit}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:14px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.form .full{grid-column:1/-1}
+.hint{font-size:13px;color:var(--mute)}
+.msg{font-size:14px;color:var(--mute);min-height:1.4em}
+#msg:empty{display:none}
+.empty{padding:40px 0;color:var(--mute);text-align:center}
+@media(max-width:600px){.body{padding:0 12px 14px}.head{grid-template-columns:2em minmax(0,1fr) auto;padding:4px 6px;gap:0 6px}.bar{position:static}}
+.file{margin:.5em 0 0;font-size:12px;color:var(--mute)}
+blockquote{margin:.5em 0;padding:0 0 0 12px;border-left:3px solid var(--line);color:var(--mute)}
+</style>
+</head>
+<body>
+<main class="band"><div class="wrap">
+<h1>cannet running backlog</h1>
+<div class="counts" id="counts"></div>
+
+<div class="bar" role="toolbar" aria-label="Filter and arrange">
+  <input type="search" id="q" placeholder="Search items" aria-label="Search items">
+  <div class="chips" id="stf" aria-label="Status filter"></div>
+  <select id="srcf" aria-label="Source"></select>
+  <select id="relf" aria-label="Released in"></select>
+  <datalist id="rels"></datalist>
+  <div class="chips" id="sevf" role="group" aria-label="Severity filter"></div>
+  <div class="chips" id="sortf" role="group" aria-label="Sort"></div>
+  <span class="sp"></span>
+  <button class="pri" id="add">New item</button>
+</div>
+<p class="msg" id="msg" role="status">Loading items…</p>
+<div class="list" id="list"></div>
+</div></main>
+<script>
+{
+const STATUS=[["open","Open"],["doing","In progress"],["parked","Parked"],["done","Done"]];
+const SEV=[["hi","High"],["md","Medium"],["lo","Low"],["un","Untriaged"]];
+const SORT=[["n","Number"],["sev","Severity"],["new","Newest"],["old","Oldest"]];
+const SEVRANK={hi:0,md:1,lo:2,un:3};
+const SEVSVG={hi:'<path d="M3.5 8.5 8 4l4.5 4.5M3.5 13 8 8.5l4.5 4.5"/>',md:'<path d="M3.5 6h9M3.5 10.5h9"/>',lo:'<path d="M3.5 6 8 10.5 12.5 6"/>',un:'<circle cx="8" cy="8" r="5" stroke-dasharray="2.2 2.2"/>'};
+const sevIcon=k=>SEVSVG[k]?`<svg class="si si-${k}" viewBox="0 0 16 16" aria-hidden="true">${SEVSVG[k]}</svg>`:"";
+/* an item with no created date counts as created 10 Dec 2026, by owner request */
+const BASE_DATE="2026-12-10";
+const created=it=>it.created||BASE_DATE;
+/* a bare YYYY-MM-DD is a calendar day: read it as local, show no time */
+const fmtDate=iso=>{const day=/^\d{4}-\d{2}-\d{2}$/.test(iso),d=new Date(day?iso+"T00:00:00":iso);return isNaN(d)?"":d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})+(day?"":" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}))};
+const SRC=[["","All sources"],["page","Found here"],["roadmap","cannet roadmap"],["pending","cannet pending close-out"],["backlog","cannet backlog.md"],["history","cannet task history"]];
+const relKey=r=>r==="Unreleased"?[1e9]:(r.match(/\d+/g)||[]).map(Number);
+const relCmp=(a,b)=>{const x=relKey(a),y=relKey(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(y[i]||0)-(x[i]||0);if(d)return d}return 0};
+const releases=()=>[...new Set(items.map(it=>it.released).filter(Boolean))].sort(relCmp);
+const SL=Object.fromEntries(STATUS),VL=Object.fromEntries(SEV);
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+
+/* a small markdown subset: ### headings, - lists, ``` fences, paragraphs, `code`, **bold**, https links */
+function inline(s){
+  return esc(s).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>")
+    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g,(m,t,u)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`);
+}
+function md(src){
+  const out=[];let para=[],list=null,fence=null,table=null,quote=null;
+  const endQuote=()=>{if(quote){out.push("<blockquote>"+md(quote.join("\n"))+"</blockquote>");quote=null}};
+  const flush=()=>{if(para.length){out.push("<p>"+inline(para.join(" "))+"</p>");para=[]}if(list){out.push("<ul>"+list.map(l=>"<li>"+inline(l)+"</li>").join("")+"</ul>");list=null}};
+  for(let line of String(src||"").split("\n")){
+    if(fence){if(line.startsWith("```")){out.push("<pre><code>"+esc(fence.join("\n"))+"</code></pre>");fence=null}else fence.push(line);continue}
+    if(/^\s*>/.test(line)){flush();(quote??=[]).push(line.replace(/^\s*>\s?/,""));continue}
+    endQuote();
+    if(line.startsWith("```")){flush();fence=[];continue}
+    if(/^#{1,6}\s/.test(line)){flush();out.push("<h3>"+inline(line.replace(/^#+\s/,""))+"</h3>");continue}
+    if(/^\s*\|/.test(line)){flush();const cells=line.trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim());if(cells.every(c=>/^:?-{2,}:?$/.test(c)))continue;(table??=[]).push(cells);continue}
+    if(table){out.push("<div class=\"tbl\"><table>"+table.map((r,i)=>"<tr>"+r.map(c=>(i?"<td>":"<th>")+inline(c)+(i?"</td>":"</th>")).join("")+"</tr>").join("")+"</table></div>");table=null}
+    if(/^\s*(-|\*|\d+\.)\s/.test(line)){line=line.replace(/^(\s*)(\*|\d+\.)\s/,"$1- ")}
+    if(/^\s*-\s/.test(line)){if(para.length){const l=list;list=null;flush();list=l}(list??=[]).push(line.replace(/^\s*-\s/,""));continue}
+    if(!line.trim()){flush();continue}
+    if(list&&/^\s{2,}/.test(line)){list[list.length-1]+=" "+line.trim();continue}
+    if(list){const p=para;flush();para=p}
+    para.push(line.trim());
+  }
+  if(fence)out.push("<pre><code>"+esc(fence.join("\n"))+"</code></pre>");
+  if(table)out.push("<div class=\"tbl\"><table>"+table.map((r,i)=>"<tr>"+r.map(c=>(i?"<td>":"<th>")+inline(c)+(i?"</td>":"</th>")).join("")+"</tr>").join("")+"</table></div>");
+  flush();endQuote();return out.join("");
+}
+
+let items=[],db=null,cm=null,editing=null,asking=null,confirmDel=null,ruling=null;
+let open=new Set(store("cb-open")||[]);
+let filt=store("cb-filter")||"active",srcf=store("cb-src")||"",sevf=store("cb-sev")||"",sortf=store("cb-sort")||"n",relf=store("cb-rel")||"";
+const saveOpen=()=>store("cb-open",[...open]);
+
+// Work not yet done is, by definition, not in any release: "Unreleased" includes it.
+function relMatch(it){
+  if(relf==="Unreleased")return it.released==="Unreleased"||(it.status!=="done"&&!it.released);
+  if(relf==="none")return it.status==="done"&&!it.released;
+  return it.released===relf;
+}
+function visible(){
+  const q=$("#q").value.trim().toLowerCase();
+  return items.filter(it=>{
+    if(filt==="active"&&it.status==="done")return false;
+    if(filt==="review"&&!openReview(it).length)return false;
+    if(srcf&&(it.src||"page")!==srcf)return false;
+    if(sevf&&it.sev!==sevf)return false;
+    if(relf&&!relMatch(it))return false;
+    if(filt!=="active"&&filt!=="all"&&filt!=="review"&&it.status!==filt)return false;
+    if(q&&!(`${it.n} ${it.title} ${it.kind} ${it.area} ${it.body}`.toLowerCase().includes(q)))return false;
+    return true;
+  }).sort((a,b)=>{
+    const byN=(Number(a.n)||0)-(Number(b.n)||0);
+    if(sortf==="sev")return (SEVRANK[a.sev]??9)-(SEVRANK[b.sev]??9)||byN;
+    if(sortf==="new")return created(b).localeCompare(created(a))||-byN;
+    if(sortf==="old")return created(a).localeCompare(created(b))||byN;
+    return byN;
+  });
+}
+
+function chips(lab,list,cur,key,icon){return `<span class="lab" aria-hidden="true">${lab}</span>`+list.map(([k,l])=>{const ic=icon&&icon(k);return `<button class="chip" data-${key}="${k}" aria-pressed="${cur===k}"${ic?` title="${l}" aria-label="${l}"`:""}>${ic||l}</button>`}).join("")}
+function renderCounts(){
+  const c=k=>items.filter(it=>it.status!=="done"&&it.sev===k).length;
+  const done=items.filter(it=>it.status==="done").length;
+  $("#counts").innerHTML=`<span><b>${items.length-done}</b>active</span><span><b>${c("hi")}</b>high</span><span><b>${c("md")}</b>medium</span><span><b>${c("lo")}</b>low</span><span><b>${c("un")}</b>untriaged</span><span><b>${done}</b>done</span>`;
+  const f=[["active","Active"],...STATUS,["review","Needs review"],["all","All"]];
+  $("#srcf").innerHTML=opts(SRC,srcf);const rl=releases();$("#relf").innerHTML=opts([["","Any release"],...rl.map(r=>[r,r==="Unreleased"?"Unreleased":"Released in "+r]),["none","Done, no release tag"]],relf);$("#rels").innerHTML=rl.map(r=>`<option value="${esc(r)}">`).join("");$("#sevf").innerHTML=chips("Severity",[["","Any"],...SEV],sevf,"sev",sevIcon);$("#sortf").innerHTML=chips("Sort",SORT,sortf,"sort");
+  $("#stf").innerHTML=f.map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${filt===k}">${l}</button>`).join("");
+}
+
+const GH="https://github.com/thebhef/cannet/pull/",FILE="https://github.com/thebhef/cannet/blob/main/tasks/",GT="https://app.graphite.dev/github/pr/thebhef/cannet/";
+const openReview=it=>(Array.isArray(it.review)?it.review:[]).filter(r=>r&&r.state!=="ruled");
+function prList(it){
+  const L=Array.isArray(it.prs)?it.prs:[];if(!L.length)return"";
+  const st={merged:"Merged",open:"Open",closed:"Closed unmerged"};
+  return `<h3>Pull requests</h3><ul class="prs">${L.map(p=>{const n=Number(p.number??p.n),state=p.state??p.s,d=p.merged??p.d,t=p.title??p.t,pl=p.planning??p.p;
+    return `<li><a href="${GT}${n}" target="_blank" rel="noopener" title="Open in Graphite">#${n}</a> <a class="gh" href="${GH}${n}" target="_blank" rel="noopener" title="Open on GitHub">GitHub</a> ${esc(t||"")} <span class="pill pr-${esc(state)}">${esc(st[state]||state)}${d?" "+esc(d):""}</span>${pl?`<span class="pill" title="Planning or docs PR">plan</span>`:""}</li>`}).join("")}</ul>`;
+}
+const RK={decision:"Decision",ruling:"Ruling",finding:"Finding",acceptance:"Acceptance",housekeeping:"Housekeeping"};
+function reviewList(it){
+  const L=Array.isArray(it.review)?it.review:[];if(!L.length)return"";
+  return `<h3>Review feedback</h3><div class="rev">${L.map((r,i)=>{
+    const ruled=r.state==="ruled",on=ruling&&ruling.id===it.id&&ruling.i===i;
+    const form=on?`<div class="ruleform"><textarea name="rule-${i}" aria-label="Your ruling" placeholder="Your ruling: accept, reject, or what to do instead">${esc(r.ruling||"")}</textarea><div class="acts" style="margin:0"><button class="pri" data-act="rulesave" data-ri="${i}">Record ruling</button><button data-act="rulecancel">Cancel</button><span class="msg" data-m="${esc(it.id)}"></span></div></div>`:"";
+    const btn=on?"":`<button class="rulebtn" data-act="rule" data-ri="${i}">${ruled?"Change ruling":"Rule"}</button>`;
+    return `<div class="re ${ruled?"ruled":""}"><p class="rh"><span class="pill rk-${esc(r.kind)}">${esc(RK[r.kind]||r.kind)}</span><span class="pill ${ruled?"st-done":""}">${ruled?"Ruled":"Open"}</span> ${esc(r.date||"")}${r.by?" · "+esc(r.by):""}<span class="sp"></span>${btn}</p>${md(r.text)}${r.ruling&&!on?`<div class="ruling"><b>Ruling${r.ruled?" "+esc(r.ruled):""}</b>${md(r.ruling)}</div>`:""}${form}</div>`}).join("")}</div>`;
+}
+function opts(list,cur){return list.map(([k,l])=>`<option value="${k}"${k===cur?" selected":""}>${l}</option>`).join("")}
+
+function itemHTML(it){
+  const isOpen=open.has(it.id),ed=editing===it.id;
+  const pills=`${SEVSVG[it.sev]?`<span class="sevi" role="img" title="${esc(VL[it.sev])} severity" aria-label="${esc(VL[it.sev])} severity">${sevIcon(it.sev)}</span>`:""}${openReview(it).length?`<span class="pill rv" title="Open review entries">${openReview(it).length} to review</span>`:""}${it.released?`<span class="pill rel" title="Released in">${esc(it.released)}</span>`:""}<span class="pill st st-${esc(it.status)}">${esc(SL[it.status]||it.status)}</span><span class="chev" aria-hidden="true">▸</span>`;
+  let body="";
+  if(isOpen&&ed){
+    body=`<div class="body"><form class="form" data-form="${esc(it.id)}">
+      <label class="full">Title<input name="title" value="${esc(it.title)}" required></label>
+      <label>Severity<select name="sev">${opts(SEV,it.sev)}</select></label>
+      <label>Status<select name="status">${opts(STATUS,it.status)}</select></label>
+      <label>Kind<input name="kind" value="${esc(it.kind)}"></label>
+      <label>Area<input name="area" value="${esc(it.area)}"></label>
+      <label>Found<input name="found" value="${esc(it.found)}"></label>
+      <label>Released in<input name="released" list="rels" value="${esc(it.released||"")}" placeholder="e.g. v0.10.0 or Unreleased"></label>
+      ${it.excerpt?`<p class="full hint">The body here is the opening of a longer task file, so it is edited in the repository, not here.</p>`:`<label class="full">Body<textarea name="body">${esc(it.body)}</textarea><span class="hint">Markdown: ### heading, - list, \`code\`, **bold**, \`\`\` fenced blocks.</span></label>`}
+      <div class="acts full"><button class="pri" type="submit">Save</button><button type="button" data-act="cancel">Cancel</button><span class="msg" data-m="${esc(it.id)}"></span></div>
+    </form></div>`;
+  }else if(isOpen){
+    const del=confirmDel===it.id;
+    body=`<div class="body">
+      <p class="tags"><span>Created: ${esc(fmtDate(created(it)))}</span>${it.kind?`<span>${esc(it.kind)}</span>`:""}${it.area?`<span>Area: ${esc(it.area)}</span>`:""}${it.found?`<span>Found: ${esc(it.found)}</span>`:""}${it.released?`<span>Released in: ${esc(it.released)}</span>`:""}${it.updated?`<span>Edited: ${esc(it.updated)}</span>`:""}${it.ref?`<span>In cannet: <code>${esc(it.ref)}</code></span>`:""}</p>
+      ${it.summary?`<p class="sum">${inline(it.summary)}</p>`:""}
+      ${reviewList(it)}
+      ${it.summary||reviewList(it)?"<h3>Detail</h3>":""}${md(it.body)}${it.file?`<p class="file">${it.excerpt?"Opening sections only. ":""}<a href="${FILE}${esc(it.file)}" target="_blank" rel="noopener">${it.excerpt?"Read the full task file":"Task file"}</a></p>`:""}
+      ${prList(it)}
+      <div class="acts">
+        <label>Status <select data-act="status">${opts(STATUS,it.status)}</select></label>
+        <button data-act="edit">Edit</button>
+        <button data-act="ask">Ask Claude</button>
+        <button data-act="comment">Comment</button>
+        <span class="sp"></span>
+        <button class="warn" data-act="del">${del?"Confirm delete":"Delete"}</button>${del?`<button data-act="nodel">Keep</button>`:""}
+      </div>
+      <div class="ask${asking===it.id?" on":""}">
+        <textarea data-ask="${esc(it.id)}" placeholder="What should Claude check, rewrite or dig into for this item?" aria-label="Request to Claude"></textarea>
+        <div class="acts" style="margin:0"><button class="pri" data-act="send">Send to Claude</button><button data-act="noask">Cancel</button><span class="msg" data-m="${esc(it.id)}"></span></div>
+      </div>
+    </div>`;
+  }
+  return `<article class="item ${esc(it.sev)} ${it.status==="done"?"done":""} ${isOpen?"open":""}" id="${esc(it.id)}" data-id="${esc(it.id)}">
+    <button class="head" data-act="toggle" aria-expanded="${isOpen}" title="${esc(it.kind||"")}"><span class="n">${esc(it.n)}</span><span><span class="t">${inline(it.title)}</span>${!isOpen?`<span class="k">${esc(fmtDate(created(it)))}${it.kind?" · "+esc(it.kind):""}${it.prs&&it.prs.length?` · ${it.prs.length} PR${it.prs.length>1?"s":""}`:""}</span>`:""}</span><span class="pills">${pills}</span></button>${body}</article>`;
+}
+
+function render(){
+  /* keep drafts and focus across re-renders (a snapshot can land mid-typing) */
+  const keep=[...document.querySelectorAll("#list textarea,#list form input,#list form select")].map(el=>[el.closest(".item")?.dataset.id,el.name||el.dataset.ask,el.value,el===document.activeElement]);
+  renderCounts();
+  const v=visible();
+  queueMicrotask(()=>{for(const [id,name,val,foc] of keep){const art=document.getElementById(id);const el=art&&art.querySelector(`[name="${name}"],[data-ask="${name}"]`);if(el){el.value=val;if(foc)el.focus()}}});
+  $("#list").innerHTML=v.length?v.map(itemHTML).join(""):`<p class="empty">${items.length?"No items match.":"No items yet. Add one with New item."}</p>`;
+}
+
+const say=(id,t)=>{const m=document.querySelector(`[data-m="${CSS.escape(id)}"]`);if(m)m.textContent=t};
+const today=()=>{const d=new Date(),z=x=>String(x).padStart(2,"0");return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`};
+
+async function save(id,patch){
+  if(!db){say(id,"Not saved: storage is unavailable in this view.");return false}
+  try{await db.doc("items/"+id).update({...patch,updated:today()});return true}
+  catch(e){say(id,"Not saved: "+(e&&e.message||"error"));return false}
+}
+
+$("#list").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-act]");if(!b||b.tagName==="SELECT")return;
+  const art=b.closest(".item"),id=art&&art.dataset.id,act=b.dataset.act;
+  if(act==="toggle"){open.has(id)?open.delete(id):open.add(id);if(!open.has(id)&&editing===id)editing=null;saveOpen();render();return}
+  if(act==="edit"){editing=id;render();return}
+  if(act==="cancel"){editing=null;render();return}
+  if(act==="ask"){asking=asking===id?null:id;render();document.querySelector(`[data-ask="${CSS.escape(id)}"]`)?.focus();return}
+  if(act==="noask"){asking=null;render();return}
+  if(act==="del"){
+    if(confirmDel!==id){confirmDel=id;render();return}
+    confirmDel=null;
+    try{await db.doc("items/"+id).delete();open.delete(id);saveOpen()}catch(err){say(id,"Not deleted: "+(err&&err.message||"error"))}
+    return;
+  }
+  if(act==="nodel"){confirmDel=null;render();return}
+  if(act==="rule"){ruling={id,i:Number(b.dataset.ri)};render();document.querySelector(`#${CSS.escape(id)} [name="rule-${ruling.i}"]`)?.focus();return}
+  if(act==="rulecancel"){ruling=null;render();return}
+  if(act==="rulesave"){
+    const i=Number(b.dataset.ri),ta=art.querySelector(`[name="rule-${i}"]`),text=ta?ta.value.trim():"";
+    if(!text){say(id,"Write the ruling first.");return}
+    const it=items.find(x=>x.id===id),L=(Array.isArray(it&&it.review)?it.review:[]).map(r=>({...r}));
+    if(!L[i]){say(id,"That entry has changed. Reopen the item and try again.");return}
+    L[i]={...L[i],state:"ruled",ruling:text,ruled:today()};
+    b.disabled=true;
+    if(await save(id,{review:L})){ruling=null;render()}else b.disabled=false;
+    return;
+  }
+  if(act==="comment"){
+    if(!cm){say(id,"Comments are not available in this view: use the page's Comment button.");return}
+    try{const r=await cm.openComposer({element:art});if(!r.opened)say(id,"The comment box could not open here. Try again after clicking the page.")}
+    catch(err){say(id,"Comments are not available in this view.")}
+    return;
+  }
+  if(act==="send"){
+    const ta=document.querySelector(`[data-ask="${CSS.escape(id)}"]`),text=ta.value.trim();
+    if(!text){say(id,"Write what you want first.");return}
+    if(!cm){say(id,"Not sent: comments are not available in this view.");return}
+    b.disabled=true;
+    try{
+      const can=await cm.canSendToClaude();
+      if(can!=="available"){say(id,can==="no_session"?"Not sent: no Claude session is listening right now. Your text is kept.":"Not sent: sending to Claude is not offered here.");b.disabled=false;return}
+      const it=items.find(x=>x.id===id);
+      await cm.sendToClaude({anchor:await cm.anchorFor(art),text:`[${id}] item ${it?it.n:""}: ${text}`});
+      asking=null;render();say(id,"");
+      const m=document.createElement("p");m.className="msg";m.textContent="Sent. Claude replies in a comment thread on this item.";art.querySelector(".body")?.appendChild(m);
+    }catch(err){say(id,err&&err.code==="consent_required"?"Not sent: the page was not allowed to comment for you. Your text is kept.":"Not sent: "+(err&&err.message||"error")+". Your text is kept.");b.disabled=false}
+  }
+});
+
+$("#list").addEventListener("change",async e=>{
+  if(e.target.dataset.act!=="status")return;
+  const id=e.target.closest(".item").dataset.id;
+  await save(id,{status:e.target.value});
+});
+
+$("#list").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const f=e.target,id=f.dataset.form,fd=new FormData(f);
+  const patch=Object.fromEntries(["title","sev","status","kind","area","found","released","body"].filter(k=>fd.has(k)).map(k=>[k,String(fd.get(k)??"")]));
+  if(!patch.title.trim()){say(id,"A title is needed.");return}
+  if(await save(id,patch)){editing=null;render()}
+});
+
+$("#stf").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;filt=b.dataset.f;store("cb-filter",filt);render()});
+$("#q").addEventListener("input",render);
+$("#srcf").addEventListener("change",e=>{srcf=e.target.value;store("cb-src",srcf);render()});
+$("#relf").addEventListener("change",e=>{relf=e.target.value;store("cb-rel",relf);if(relf&&relf!=="none"&&filt==="active"){filt="all";store("cb-filter",filt)}render()});
+$("#sevf").addEventListener("click",e=>{const b=e.target.closest("[data-sev]");if(!b)return;sevf=b.dataset.sev;store("cb-sev",sevf);render()});
+$("#sortf").addEventListener("click",e=>{const b=e.target.closest("[data-sort]");if(!b)return;sortf=b.dataset.sort;store("cb-sort",sortf);render()});
+$("#add").addEventListener("click",async()=>{
+  if(!db){$("#msg").textContent="New items need storage, which is unavailable in this view.";return}
+  const n=items.reduce((m,it)=>Math.max(m,Number(it.n)||0),0)+1,id="i"+n;
+  try{
+    await db.doc("items/"+id).set({n,created:today(),title:"New item",sev:"lo",status:"open",kind:"",area:"",found:today(),body:"### What happens\n\n### Suggested fix\n",updated:today()});
+    open.add(id);editing=id;saveOpen();if(filt!=="all"&&filt!=="active"&&filt!=="open"){filt="active"}render();
+    document.getElementById(id)?.scrollIntoView({block:"start"});
+  }catch(err){$("#msg").textContent="Could not add: "+(err&&err.message||"error")}
+});
+
+function fromHash(){
+  const h=location.hash.slice(1);
+  if(/^i\d+$/.test(h)){open.add(h);render();document.getElementById(h)?.scrollIntoView({block:"start"})}
+}
+window.addEventListener("hashchange",fromHash);
+
+render();
+(async()=>{
+  const t=setTimeout(()=>{if(!items.length)$("#msg").textContent="Still waiting for the item store. If this stays, sign in to claude.ai and reload."},10000);
+  try{
+    db=await claude.use("db");
+    if(!db){clearTimeout(t);$("#msg").textContent="The item store is unavailable in this view: sign in to claude.ai to see and edit items.";return}
+    db.collection("items").onSnapshot(snap=>{
+      clearTimeout(t);
+      items=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(Number(a.n)||0)-(Number(b.n)||0));
+      $("#msg").textContent=items.length||!(snap.metadata&&snap.metadata.fromCache)?"":"Loading items…";
+      if(editing&&!items.some(it=>it.id===editing))editing=null;
+      render();
+      if(!fromHash.done){fromHash.done=true;fromHash()}
+    },err=>{clearTimeout(t);$("#msg").textContent="Could not load items: "+(err&&err.message||"error")});
+  }catch(err){clearTimeout(t);$("#msg").textContent="Could not load items: "+(err&&err.message||"error")}
+  try{cm=await claude.use("comments")}catch(e){cm=null}
+})();
+}
+</script>
+</body>
+</html>

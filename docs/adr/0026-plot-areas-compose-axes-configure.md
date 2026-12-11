@@ -1069,7 +1069,7 @@ What's still rough:
 - **Two value-table fetches coexist.** After the panel-level
   `useValueTables` roll-up landed, `PlotArea` still keeps its own
   `useValueTables` for the side-panel readout. Folding the two into
-  one downward-passed map is tracked in `plans/backlog.md`.
+  one downward-passed map is tracked as a backlog item in `tasks/`.
 
 ## Consequences
 
