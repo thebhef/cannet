@@ -72,7 +72,8 @@ crates/
   cannet-mdf/    `MdfCanFrameSource`: ASAM MDF 4.x bus-logging files as a
                  CanFrameSource, and `scan_mdf` for the same census.
                  Sorted / unsorted, finalized / unfinalized, classic /
-                 FD, error + remote frames, DZ-compressed data. Follows
+                 FD, error + remote frames, DZ-compressed data, the
+                 group-per-bus layout of CSS Electronics' CANedge. Follows
                  the `cn_composition` link `mdf4-rs` does not, which is
                  what turns a channel group into frames. Also exposes the
                  file's signal groups — message-independent and

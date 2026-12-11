@@ -37,7 +37,10 @@ pub(crate) struct BusGroup {
     pub(crate) group: usize,
     pub(crate) kind: FrameKind,
     master: ChannelBlock,
-    id: ChannelBlock,
+    /// Optional on `CAN_ErrorFrame` only: the standard lets an error
+    /// frame leave out `.ID`, and loggers that cannot attribute an error
+    /// to a frame do. Such an error reads as ID 0.
+    id: Option<ChannelBlock>,
     ide: Option<ChannelBlock>,
     dlc: Option<ChannelBlock>,
     data_length: Option<ChannelBlock>,
@@ -83,10 +86,13 @@ impl BusGroup {
             })?
             .block
             .clone();
-        let id = field("ID").ok_or_else(|| MdfSourceError::MissingChannel {
-            group: index,
-            channel: format!("{}.ID", structure.name),
-        })?;
+        let id = field("ID");
+        if id.is_none() && kind != FrameKind::Error {
+            return Err(MdfSourceError::MissingChannel {
+                group: index,
+                channel: format!("{}.ID", structure.name),
+            });
+        }
         Ok(Self {
             group: index,
             kind,
@@ -108,7 +114,7 @@ impl BusGroup {
     pub(crate) fn frame(&self, file: &Mdf4File, record: &[u8]) -> Result<CanFrame, MdfSourceError> {
         let timestamp_ns = self.timestamp_ns(file, record)?;
         let channel = self.channel_of(file, record)?;
-        let raw_id = self.integer(file, record, Some(&self.id));
+        let raw_id = self.integer(file, record, self.id.as_ref());
         let extended = self.integer(file, record, self.ide.as_ref()) != 0;
         // `cn_bit_count` is 29 for a conformant `.ID`, but writers have
         // been seen carrying IDE in the top bit; mask to the addressing

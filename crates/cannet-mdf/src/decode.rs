@@ -23,11 +23,23 @@ fn raw(file: &Mdf4File, group: usize, record: &[u8], block: &ChannelBlock) -> Op
     decoded.is_valid.then_some(decoded.value)
 }
 
-/// A field read as an unsigned integer. Bus-logging structure fields are
-/// unsigned integers by definition, so a missing or undecodable one reads
-/// as 0 — the same value the field would carry if the writer left it out.
+/// A field read as an unsigned integer, conversion applied. Bus-logging
+/// structure fields are unsigned integers by definition, so a missing or
+/// undecodable one reads as 0 — the same value the field would carry if
+/// the writer left it out.
+///
+/// The conversion is how a logger that writes one group per bus and frame
+/// type states the fields that never change within it: `BusChannel`,
+/// `IDE` and `Dir` as zero-bit virtual channels whose linear conversion
+/// yields the constant, and `DataLength` as the DLC with a DLC → length
+/// table.
 pub(crate) fn as_u64(file: &Mdf4File, group: usize, record: &[u8], block: &ChannelBlock) -> u64 {
-    match raw(file, group, record, block) {
+    let converted = raw(file, group, record, block).map(|raw| {
+        block
+            .apply_conversion_value(raw.clone(), file.bytes())
+            .unwrap_or(raw)
+    });
+    match converted {
         Some(DecodedValue::UnsignedInteger(v)) => v,
         Some(DecodedValue::SignedInteger(v)) => u64::try_from(v).unwrap_or(0),
         #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]

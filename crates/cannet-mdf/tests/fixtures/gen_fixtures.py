@@ -567,6 +567,134 @@ def gen_error_remote():
     write_expected(name, doc)
 
 
+# A logger's layout: one channel group per bus and frame type. CN/CG offsets
+# are ASAM MDF 4.1, relative to the block start.
+CG_FIRST_CN = 32  # u64 link
+CN_NEXT_CN = 24  # u64 link
+CN_COMPOSITION = 32  # u64 link
+CN_TX_NAME = 40  # u64 link
+CN_CONVERSION = 56  # u64 link
+CN_TYPE_VIRTUAL_DATA = 6
+CC_TYPE_LINEAR = 1
+CC_TYPE_VALUE_TO_VALUE = 5  # table look-up without interpolation
+CG_FLAGS_RAW_FRAMES = 0x6  # bus event + plain bus event
+
+
+def cn_name(buf, cn):
+    tx = u64(buf, cn + CN_TX_NAME)
+    return bytes(buf[tx + BLOCK_DATA : tx + u64(buf, tx + BLOCK_LEN)]).split(b"\0")[0].decode()
+
+
+def components(buf, cg):
+    """``{name: cn_addr}`` for a group's channels and their composed fields."""
+    out = {}
+    pending = [u64(buf, cg + CG_FIRST_CN)]
+    while pending:
+        cn = pending.pop()
+        while cn:
+            out[cn_name(buf, cn)] = cn
+            if u64(buf, cn + CN_COMPOSITION):
+                pending.append(u64(buf, cn + CN_COMPOSITION))
+            cn = u64(buf, cn + CN_NEXT_CN)
+    return out
+
+
+def append_cc(buf, cc_type, values):
+    """Append a ##CC with no text links at EOF (8-byte aligned); return its address."""
+    while len(buf) % 8:
+        buf += b"\0"
+    addr = len(buf)
+    links = 4  # tx_name, md_unit, md_comment, cc_inverse
+    body = struct.pack("<BBHHH2d", cc_type, 0, 0, 0, len(values), 0.0, 0.0)
+    body += struct.pack(f"<{len(values)}d", *values)
+    buf += struct.pack("<4sI2Q", b"##CC", 0, BLOCK_DATA + 8 * links + len(body), links)
+    buf += bytes(8 * links) + body
+    return addr
+
+
+def make_virtual_constant(buf, cn, value):
+    """A field no record stores: a zero-bit virtual data channel whose linear
+    conversion (factor 0) yields ``value`` for every record."""
+    data = cn + BLOCK_DATA + 8 * u64(buf, cn + BLOCK_LINKS_NR)
+    buf[data] = CN_TYPE_VIRTUAL_DATA
+    struct.pack_into("<I", buf, data + 8, 0)  # cn_bit_count
+    put_u64(buf, cn + CN_CONVERSION, append_cc(buf, CC_TYPE_LINEAR, [float(value), 0.0]))
+
+
+def gen_split_groups():
+    """A data logger's layout (e.g. CSS Electronics' CANedge): one group per
+    bus and frame type, each flagged as raw bus frames.
+
+    - ``BusChannel``, ``IDE`` and ``Dir`` are constant per group, so they
+      are virtual channels with a constant conversion; their record bytes
+      are zero.
+    - ``DataLength`` stores the DLC, with a DLC -> length table.
+    - ``CAN_ErrorFrame`` carries no ``ID`` (optional in the standard).
+    - An unused ``LIN_Frame`` group: bus traffic, not signal content.
+    """
+    name = "sorted_finalized_split_groups"
+    std = classic_frames(12, bus=2, base_ns=0, step_ns=4_000_000, seed0=17)
+    for f in std:
+        f["id"], f["ide"], f["dir"] = 0x120 + (f["id"] & 0xF), 0, 0
+    ext = fd_frames(16, bus=2, base_ns=1_000_000, step_ns=3_000_000, seed0=29)
+    for i, f in enumerate(ext):
+        f["id"], f["ide"] = 0x18FF0000 + i % 3, 1
+    err = classic_frames(3, bus=2, base_ns=2_500_000, step_ns=15_000_000, seed0=0)
+    for i, f in enumerate(err):
+        f.update(id=0, ide=0, dlc=0, data_length=0, data=b"", dir=0, error_type=i + 1)
+
+    std_sig = bus_signal(std)
+    ext_sig = bus_signal(ext, payload_bytes=64, fd=True)
+    for sig, frames in ((std_sig, std), (ext_sig, ext)):
+        for field in ("BusChannel", "IDE", "Dir"):
+            sig.samples[f"CAN_DataFrame.{field}"] = 0
+        sig.samples["CAN_DataFrame.DataLength"] = [f["dlc"] for f in frames]
+    err_dt = np.dtype([("CAN_ErrorFrame.BusChannel", "<u1"), ("CAN_ErrorFrame.ErrorType", "<u1")])
+    err_arr = np.zeros(len(err), dtype=err_dt)
+    err_arr["CAN_ErrorFrame.BusChannel"] = 2
+    err_arr["CAN_ErrorFrame.ErrorType"] = [f["error_type"] for f in err]
+    lin_dt = np.dtype([("LIN_Frame.BusChannel", "<u1"), ("LIN_Frame.ID", "<u1"),
+                       ("LIN_Frame.DataLength", "<u1"), ("LIN_Frame.DataBytes", "(8,)u1")])
+
+    m = new_mdf()
+    m.append([std_sig], acq_name="CAN2_Rx")
+    m.append([ext_sig], acq_name="CAN2_Rx_FD_IDE")
+    m.append([Signal(err_arr, timestamps(err), name="CAN_ErrorFrame", source=CAN_SRC)],
+             acq_name="CAN2_Errors")
+    m.append([Signal(np.zeros(0, dtype=lin_dt), np.zeros(0), name="LIN_Frame")], acq_name="LIN1_Frame")
+    path = OUT / f"{name}.mf4"
+    m.save(path, overwrite=True)
+    m.close()
+
+    buf = bytearray(path.read_bytes())
+    cgs = [cg for _dg, cgs in walk(buf) for cg in cgs]
+    for cg in cgs:
+        put_u16(buf, cg + CG_FLAGS, CG_FLAGS_RAW_FRAMES)
+    table = [float(v) for dlc, length in DLC_TO_LEN.items() for v in (dlc, length)]
+    for cg, frames in ((cgs[0], std), (cgs[1], ext)):
+        fields = components(buf, cg)
+        for field, value in (("BusChannel", 2), ("IDE", frames[0]["ide"]), ("Dir", 0)):
+            make_virtual_constant(buf, fields[f"CAN_DataFrame.{field}"], value)
+        cc = append_cc(buf, CC_TYPE_VALUE_TO_VALUE, table)
+        put_u64(buf, fields["CAN_DataFrame.DataLength"] + CN_CONVERSION, cc)
+    path.write_bytes(bytes(buf))
+
+    doc = base_doc(name, sorted_=True, finalized=True, data_block="DT")
+    g2 = bus_group_json(2, "CAN_ErrorFrame", err, 0, False)
+    g2.update(acq_name="CAN2_Errors", record_size=8 + err_dt.itemsize,
+              channels=["time", "CAN_ErrorFrame"] + list(err_dt.names))
+    for fj, f in zip(g2["frames"], err):
+        fj["error_type"] = f["error_type"]
+    doc["groups"] = [
+        dict(bus_group_json(0, "CAN_DataFrame", std, 8, False), acq_name="CAN2_Rx"),
+        dict(bus_group_json(1, "CAN_DataFrame", ext, 64, True), acq_name="CAN2_Rx_FD_IDE"),
+        g2,
+        {"acq_name": "LIN1_Frame", "channels": ["time", "LIN_Frame"] + list(lin_dt.names),
+         "cycles": 0, "index": 3, "kind": "other_bus"},
+    ]
+    write_expected(name, doc)
+
+
 def ramp(n, start, step):
     return [start + step * i for i in range(n)]
 
@@ -878,6 +1006,8 @@ def verify(name):
                     if int(vals[fr["index"]]) != fr[key]:
                         problems.append(f"g{gi} f{fr['index']} {ch} {int(vals[fr['index']])} != {fr[key]}")
                         break
+            if f"{p}.ID" not in g["channels"]:
+                continue  # an error frame may carry no ID, DLC or data
             ids = m.get(f"{p}.ID", group=gi).samples
             dlc = m.get(f"{p}.DLC", group=gi).samples
             dl = m.get(f"{p}.DataLength", group=gi).samples
@@ -906,7 +1036,7 @@ def verify(name):
             # decoded signals, not raw frames
             if grp.channel_group.flags & 0x6 != 0x2:
                 problems.append(f"g{gi} cg_flags {grp.channel_group.flags:#x} != 0x2")
-        else:
+        elif g["kind"] == "signal":
             for s in g["signals"]:
                 sig = m.get(s["name"], group=gi)
                 if sig.unit != s["unit"]:
@@ -982,6 +1112,7 @@ def main():
     gen_unsorted()
     gen_mixed()
     gen_error_remote()
+    gen_split_groups()
     gen_dbc_decoded()
     gen_signal_only()
     gen_multibus_databases()
@@ -996,6 +1127,7 @@ def main():
         "unsorted_unfinalized_classic",
         "sorted_finalized_mixed",
         "sorted_finalized_errorremote",
+        "sorted_finalized_split_groups",
         "sorted_finalized_dbcdecoded",
         "signal_only",
         "multibus_databases",
